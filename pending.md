@@ -1,22 +1,24 @@
 # Pending
 
+## Decided
+
+- 2026-12-21: hosting is one Cloudflare Worker with Hono (replacing Fastify), Cron Triggers, a Durable Object
+  for SSE, Supabase schema `sg_observatory` via Hyperdrive, and R2. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#hosting-decided-2026-12-21).
+- 2026-12-21: the repository is public.
+
 ## Decisions for Julian (block Phase 2)
 
-1. **Hosting shape.** Recommended: one Cloudflare Worker (Hono instead of Fastify), Cron Triggers for ingestion,
-   a Durable Object for SSE, Supabase schema `sg_observatory` via Hyperdrive, and R2. Alternative: keep Fastify in a
-   Cloudflare Container. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#hosting-needs-a-decision).
-2. **PostGIS in the shared Supabase project.** Enabling the extension affects the whole shared database.
-3. **Storage retention.** About 20 M observation rows a year. Proposed: raw for 90 days, hourly aggregates
+1. **PostGIS in the shared Supabase project.** Enabling the extension affects the whole shared database.
+2. **Storage retention.** About 20 M observation rows a year. Proposed: raw for 90 days, hourly aggregates
    permanently, monthly partitions.
-4. **Rain radar source.** data.gov.sg has none. The weather.gov.sg PNGs are not openly licensed. Options:
+3. **Rain radar source.** data.gov.sg has none. The weather.gov.sg PNGs are not openly licensed. Options:
    ask NEA for permission, find another licensed composite, or ship without radar.
-5. **Visibility.** Public or private repository? (`repos.toml` gets an entry when the GitHub repo is created.)
 
 ## Manual steps
 
 - [ ] Request a free data.gov.sg API key (dashboard → API keys). It's needed before any history backfill.
 - [ ] Request a NASA FIRMS MAP_KEY (Phase 5).
-- [ ] Create the GitHub repository and push `main`, `dev` and the feature branch.
+- [x] Create the GitHub repository and push `main`, `dev` and the feature branch.
 
 ## Known gaps in Phase 1
 

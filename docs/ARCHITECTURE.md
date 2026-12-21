@@ -15,14 +15,14 @@ Status: Phase 0 complete, Phase 1 (geographical foundation) built. 2026-12-21.
 | Coastal tide / water level | **No open real-time source found** | Kept as a pending layer |
 | Fire hotspots | **Feasible** | NASA FIRMS, free key |
 
-## Hosting: needs a decision
+## Hosting: decided 2026-12-21
 
 The spec names Cloudflare Pages, a separate Node (Fastify) backend, PostgreSQL + PostGIS and S3 storage. The
 workspace standard for new work is **Cloudflare Workers, plus a schema in the shared Supabase project via
 Hyperdrive, plus R2**. New Zeabur services aren't allowed, and Pages is superseded by Workers static assets. The two
 mostly line up, with one exception: **Fastify does not run on Workers.**
 
-### Recommended: one Worker
+### Chosen: one Worker (Hono)
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ flowchart LR
   Drizzle migrations in `drizzle/`. Enabling the PostGIS extension affects the shared database, so it needs approval.
 - **R2** holds radar frames (if a source is approved) and, later, the Singapore PMTiles extract.
 
-### Alternative: the spec as written
+### Not chosen: the spec as written
 
 Workers static assets for the web, Fastify in a **Cloudflare Container**, the same Supabase and R2. This keeps
 Fastify but adds a container (cold starts, more cost, more to maintain). Take it only if a Node-only library
@@ -120,7 +120,7 @@ parameters, validated with Zod.
 | 0 | Research, inventory, schemas, this document | ✅ |
 | 1 | Shell, light design system, 2.5D map, camera, layer registry, responsive panels | ✅ |
 | 1b | Self-built Singapore PMTiles with the height rule and HDB enrichment | Planned |
-| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | Next, after the hosting decision |
+| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | Next (hosting decided; PostGIS approval pending) |
 | 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | |
 | 4 | History storage, backfill, charts, timeline replay, radar archive (if a source is approved) | |
 | 5 | Wind particles (Three.js, optional), heat interpolation (labelled estimated), FIRMS, coastal, dengue | |
