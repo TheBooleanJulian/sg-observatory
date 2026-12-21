@@ -18,7 +18,9 @@
 
 - [ ] Request a free data.gov.sg API key (dashboard → API keys). It's needed before any history backfill.
 - [ ] Request a NASA FIRMS MAP_KEY (Phase 5).
-- [x] Create the GitHub repository and push `main`, `dev` and the feature branch.
+- [x] Create the GitHub repository and push `dev` and the feature branch.
+- [ ] Create `main` on GitHub (from the initial commit `4db9d6e`, e.g. `git push origin main` from the local
+      clone). The agent's push-to-main hook blocked it. It's needed before the first dev→main promotion.
 
 ## Known gaps in Phase 1
 
