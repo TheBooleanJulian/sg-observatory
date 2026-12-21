@@ -56,14 +56,15 @@ flowchart LR
 ```
 
 - **Worker (Hono)** serves the built web app as static assets plus `/api/v1/*`. Hono replaces Fastify because it
-  runs on Workers. Routes, Zod schemas and Drizzle are unchanged.
+  runs on Workers. Routes and Zod schemas are as the spec describes.
 - **Cron Triggers** replace long-running Node workers. Each source module keeps its own interval, retries
   with exponential backoff, and an `ingestion_runs` row per run.
 - **SSE:** one Durable Object holds the open `EventSource` connections. Ingestion posts *dataset changed*
   events to it, never single readings. This is one extra Cloudflare component, needed because a stateless Worker
   can't broadcast.
 - **Postgres + PostGIS** sits in the `sg_observatory` schema of the shared Supabase project, through Hyperdrive, with
-  Drizzle migrations in `drizzle/`. Enabling the PostGIS extension affects the shared database, so it needs approval.
+  plain SQL migrations in `db/migrations/` (the thebooleanjulian-db format, copied there to apply). No ORM:
+  the spec's Drizzle was dropped to keep dependencies down; the queries live in one file (`apps/worker/src/db.ts`). Enabling the PostGIS extension affects the shared database, so it needs approval.
 - **R2** holds radar frames (if a source is approved) and, later, the Singapore PMTiles extract.
 
 ### Not chosen: the spec as written
@@ -80,14 +81,22 @@ apps/web/            React + Vite + Tailwind v4 + MapLibre 6 + Zustand
   src/components/    header, layer panel, info panel, timeline
   src/features/map/  style, MapView, camera controls, MapLibre worker setup
   src/stores/        UI state (Zustand)
-packages/shared/     layer registry, camera presets, building-height rule (+ tests)
+apps/worker/         Cloudflare Worker (Hono)
+  src/app.ts         /api/v1 routes: health, sources, observations/latest, lightning
+  src/sources.ts     source registry and cron routing
+  src/datagov.ts     data.gov.sg client (retry on 429/5xx, key in header)
+  src/normalise.ts   Zod validation + normalisation (families A and C)
+  src/ingest.ts      one run per source → ingestion_runs
+  src/db.ts          all SQL for the sg_observatory schema
+  test/              unit tests on the captured samples, Postgres integration tests
+packages/shared/     layer registry, camera presets, building-height rule, observation types (+ tests)
+db/migrations/       schema SQL
+scripts/db-local.mjs throwaway local Postgres for tests
 docs/                this file, data sources, schemas, map data
 ```
 
-Planned and not created yet, to avoid empty scaffolding: `apps/api` (Phase 2), `packages/database` +
-`drizzle/` (Phase 2/4), `packages/data-connectors` (Phase 2), `packages/geospatial` (when interpolation lands).
-Ingestion lives in `packages/data-connectors`, scheduled by the API Worker's cron handler instead of a separate
-`workers/` tree. That folder name would also be confusing next to Cloudflare Workers.
+Ingestion lives inside `apps/worker` and runs from its cron handler, not in a separate package. It moves out into a
+package only if a second consumer appears. `packages/geospatial` waits until interpolation lands.
 
 ## Database schema (proposed, Phase 2/4)
 
@@ -120,7 +129,7 @@ parameters, validated with Zod.
 | 0 | Research, inventory, schemas, this document | ✅ |
 | 1 | Shell, light design system, 2.5D map, camera, layer registry, responsive panels | ✅ |
 | 1b | Self-built Singapore PMTiles with the height rule and HDB enrichment | Planned |
-| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | Next (hosting decided; PostGIS approval pending) |
+| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | In progress: Worker, schema, family A + lightning done; SSE and map layers next |
 | 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | |
 | 4 | History storage, backfill, charts, timeline replay, radar archive (if a source is approved) | |
 | 5 | Wind particles (Three.js, optional), heat interpolation (labelled estimated), FIRMS, coastal, dengue | |
