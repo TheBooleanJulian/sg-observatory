@@ -1,0 +1,60 @@
+import { create } from "zustand";
+import { defaultVisibility, setCategory, toggleLayer, type LayerCategoryId } from "@sg-observatory/shared";
+
+export interface SelectedBuilding {
+  kind: "building";
+  id: number | string;
+  lngLat: [number, number];
+  heightM: number | null;
+  minHeightM: number | null;
+  hide3d: boolean;
+}
+
+/** Phase 2+ adds stations and hazard events to this union. */
+export type Selection = SelectedBuilding | null;
+
+export type TileHealth = "loading" | "ok" | "degraded";
+
+interface UiState {
+  visibility: Record<string, boolean>;
+  leftOpen: boolean;
+  rightOpen: boolean;
+  mobileSheet: "closed" | "layers" | "info";
+  selection: Selection;
+  tileHealth: TileHealth;
+  /** Map frames rendered in the last second; 0 when the map is idle (MapLibre renders on demand). */
+  renderFps: number;
+  /** Pending camera command: the map consumes it and clears it. */
+  cameraCommand: { presetId: string; nonce: number } | null;
+
+  toggleLayer: (id: string) => void;
+  setCategory: (category: LayerCategoryId, on: boolean) => void;
+  setLeftOpen: (open: boolean) => void;
+  setRightOpen: (open: boolean) => void;
+  setMobileSheet: (sheet: UiState["mobileSheet"]) => void;
+  select: (selection: Selection) => void;
+  setTileHealth: (health: TileHealth) => void;
+  setRenderFps: (fps: number) => void;
+  flyTo: (presetId: string) => void;
+}
+
+export const useUi = create<UiState>((set) => ({
+  visibility: defaultVisibility(),
+  leftOpen: true,
+  rightOpen: true,
+  mobileSheet: "closed",
+  selection: null,
+  tileHealth: "loading",
+  renderFps: 0,
+  cameraCommand: null,
+
+  toggleLayer: (id) => set((s) => ({ visibility: toggleLayer(s.visibility, id) })),
+  setCategory: (category, on) => set((s) => ({ visibility: setCategory(s.visibility, category, on) })),
+  setLeftOpen: (leftOpen) => set({ leftOpen }),
+  setRightOpen: (rightOpen) => set({ rightOpen }),
+  setMobileSheet: (mobileSheet) => set({ mobileSheet }),
+  select: (selection) => set((s) => ({ selection, mobileSheet: selection ? "info" : s.mobileSheet })),
+  setTileHealth: (tileHealth) => set({ tileHealth }),
+  setRenderFps: (renderFps) => set({ renderFps }),
+  flyTo: (presetId) => set({ cameraCommand: { presetId, nonce: Date.now() } }),
+}));
