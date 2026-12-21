@@ -5,3 +5,6 @@ dist/
 !.env.example
 *.log
 desktop.ini
+.pgdata/
+.wrangler/
+apps/worker/dist/
