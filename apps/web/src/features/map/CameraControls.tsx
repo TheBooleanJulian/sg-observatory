@@ -24,15 +24,15 @@ export function CameraControls({ map }: { map: MlMap }) {
     };
   }, [map]);
 
-  const btn = "flex h-8 w-8 items-center justify-center text-ink hover:bg-bg disabled:opacity-40";
+  const btn = "flex h-8 w-8 items-center justify-center text-ink hover:bg-raised disabled:opacity-40";
 
   return (
     <div className="absolute right-3 top-3 z-10 flex w-40 flex-col gap-2 text-xs md:w-44">
-      <div className="flex overflow-hidden rounded-md border border-line bg-surface shadow-sm">
+      <div className="control flex overflow-hidden">
         <button className={btn} onClick={() => map.zoomIn()} aria-label="Zoom in">+</button>
-        <button className={`${btn} border-l border-line`} onClick={() => map.zoomOut()} aria-label="Zoom out">−</button>
+        <button className={`${btn} border-l border-line-strong`} onClick={() => map.zoomOut()} aria-label="Zoom out">−</button>
         <button
-          className={`${btn} flex-1 border-l border-line px-2 font-medium`}
+          className={`${btn} flex-1 border-l border-line-strong px-2 font-medium`}
           onClick={() => flyTo("overview")}
           aria-label="Reset camera to the Singapore overview"
         >
@@ -41,7 +41,7 @@ export function CameraControls({ map }: { map: MlMap }) {
       </div>
 
       {/* Touch users tilt and rotate with two fingers; the sliders are desktop-only. */}
-      <div className="hidden rounded-md border border-line bg-surface p-2.5 shadow-sm md:block">
+      <div className="hidden rounded-md border border-line bg-surface p-2.5  md:block">
         <label className="flex items-center justify-between text-muted">
           <span>Pitch</span>
           <span className="tabular text-ink">{Math.round(pitch)}°</span>
@@ -65,7 +65,7 @@ export function CameraControls({ map }: { map: MlMap }) {
       <label className="sr-only" htmlFor="fly-to">Fly to</label>
       <select
         id="fly-to"
-        className="rounded-md border border-line bg-surface px-2 py-1.5 text-ink shadow-sm"
+        className="control h-8 px-2"
         value=""
         onChange={(e) => e.target.value && flyTo(e.target.value)}
       >

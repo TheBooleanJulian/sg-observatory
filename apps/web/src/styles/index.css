@@ -1,18 +1,26 @@
 @import "tailwindcss";
+@import "./tokens.css"; /* Vendored from tbj-brand (dist/tokens.css). Don't edit; re-copy to update. */
 
-/* SG Observatory design tokens (spec section 6). Mirrors src/styles/palette.ts. */
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-bg: #f5f7f8;
-  --color-surface: #ffffff;
-  --color-ink: #26343b;
-  --color-muted: #78858d;
-  --color-line: #e3e8eb;
-  --color-accent: #398b83;
-  --color-accent-soft: #e6f2f0;
-  --color-ok: #3c8a5a;
-  --color-warn: #b7791f;
-  --color-bad: #b5473a;
+/* Tailwind names for the Julian Unified UI tokens. Fonts and radii reuse Tailwind's own variable names, which
+   tokens.css sets. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-muted);
+  --color-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-cyan: var(--cyan);
+  --color-accent: var(--cyan-ink);
+  --color-accent-soft: var(--cyan-tint);
+  --color-on-accent: var(--on-accent);
+  --color-live: var(--magenta-ink);
+  --color-live-soft: var(--magenta-tint);
+  --color-ok: var(--success);
+  --color-warn: var(--warning);
+  --color-bad: var(--danger);
 }
 
 html,
@@ -23,29 +31,93 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-bg);
-  color: var(--color-ink);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Readings and coordinates line up in columns. */
-.tabular {
-  font-variant-numeric: tabular-nums;
+/* In the components layer, so Tailwind utilities can still override sizes. */
+@layer components {
+  /* Titles and labels: Chakra Petch. */
+  .title {
+    font-family: var(--font-display);
+    font-weight: 600;
+  }
+  .label {
+    font-family: var(--font-display);
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  /* Data (readings, times, coordinates): JetBrains Mono. */
+  .tabular {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The signal gradient: brand hairline and progress only. */
+  .signal {
+    background: linear-gradient(90deg, var(--cyan), var(--magenta));
+  }
+
+  .control {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .control:hover:not(:disabled) {
+    border-color: var(--cyan-ink);
+  }
+}
+
+button,
+select,
+input,
+summary {
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+button:not(:disabled),
+summary {
+  cursor: pointer;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--focus-ring, var(--cyan-ink));
   outline-offset: 2px;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
 /* MapLibre controls restyled to match the panels. */
-.maplibregl-ctrl-attrib {
+.maplibregl-map {
+  font-family: var(--font-sans);
+}
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
   font-size: 10px;
-  background: rgb(255 255 255 / 0.85) !important;
+  background: var(--surface) !important;
+  color: var(--ink-muted) !important;
 }
 .maplibregl-ctrl-attrib a {
-  color: var(--color-muted);
+  color: var(--ink-muted) !important;
+}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+.maplibregl-ctrl.maplibregl-ctrl-scale {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
 }
 
 @media (prefers-reduced-motion: reduce) {
