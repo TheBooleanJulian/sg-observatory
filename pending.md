@@ -29,11 +29,9 @@ The code is ready. What is missing is infrastructure, in this order:
    root directory `/`, build command `npm run build -w @sg-observatory/web`, deploy command
    `npx wrangler deploy --config apps/worker/wrangler.jsonc`, and **previews off**. (Root `/` without `--config`
    would publish the repository as static files; previews on gives every PR a failing check.)
-5. [ ] **`DATAGOV_API_KEY` (needed).** Production shows HTTP 429 on 1–2 of the 6 calls in most runs even after the
-   10 s retry. We send only 6 calls per run, so the keyless limit is probably counted per IP: Workers share
-   Cloudflare's egress IPs with other users. A missed Family A call loses that 5-minute reading (the API serves only
-   the latest). Get a free key (data.gov.sg dashboard → API keys), then
-   `npx wrangler secret put DATAGOV_API_KEY --config apps/worker/wrangler.jsonc`. The code already sends it.
+5. [x] **`DATAGOV_API_KEY`** (2026-12-23): set as a Worker secret. Before it, most runs had HTTP 429 on 1–2 calls;
+   with it, every source ran clean from 01:25 to 01:52 SGT. To replace the key:
+   `npx wrangler secret put DATAGOV_API_KEY --config apps/worker/wrangler.jsonc`.
 
 Cost notes: cron runs (about 1,000 a day) and API requests sit well inside the Workers free tier. The Durable Object
 is billed by wall-clock time while any browser has the page open (one instance, 128 MB): continuous use all day is
