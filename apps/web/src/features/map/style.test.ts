@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { LAYER_REGISTRY } from "@sg-observatory/shared";
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { buildStyle } from "./style";
 
 describe("base map style", () => {
   const style = buildStyle();
   const ids = style.layers.map((l) => l.id);
+
+  it("passes MapLibre's own style validation (an invalid layer is silently dropped at runtime)", () => {
+    expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
+  });
 
   it("has unique layer ids", () => {
     expect(new Set(ids).size).toBe(ids.length);

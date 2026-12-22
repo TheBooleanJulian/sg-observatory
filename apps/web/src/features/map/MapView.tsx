@@ -1,22 +1,42 @@
 import { useEffect, useRef, useState } from "react";
-import { Map as MlMap, ScaleControl, type MapGeoJSONFeature } from "./maplibre";
+import { Map as MlMap, ScaleControl, type GeoJSONSource, type MapGeoJSONFeature } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { FeatureCollection } from "geojson";
 import { CAMERA_PRESETS, LAYER_REGISTRY, OVERVIEW, SG_MAX_BOUNDS, zoomForWidth } from "@sg-observatory/shared";
 import { useUi } from "../../stores/ui";
+import { useData } from "../../stores/data";
+import {
+  CLICKABLE_DATA_LAYERS,
+  DATA_SOURCE_IDS,
+  LABELS,
+  WIND_ARROW_IMAGE,
+  lightningFeatures,
+  selectionFeature,
+  stationFeatures,
+  windArrowImage,
+  windFeatures,
+} from "./dataLayers";
+import { MapLegend } from "./MapLegend";
 import { buildStyle, SELECTED_BUILDING_FILTER_NONE } from "./style";
 import { CameraControls } from "./CameraControls";
 
 const PICKABLE = ["building-3d", "building-flat"];
+const HOVERABLE = [...CLICKABLE_DATA_LAYERS, ...PICKABLE];
 
 /** The 2.5D Singapore map. Owns the MapLibre instance; everything else talks to it through the store. */
 export function MapView() {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // Set on the first "load". isStyleLoaded() is not a substitute: it turns false again while tiles load,
+  // and waiting for another "load" event then waits forever.
+  const [ready, setReady] = useState(false);
 
   const visibility = useUi((s) => s.visibility);
   const selection = useUi((s) => s.selection);
   const cameraCommand = useUi((s) => s.cameraCommand);
+  const latest = useData((s) => s.latest);
+  const lightning = useData((s) => s.lightning);
 
   // Create the map once.
   useEffect(() => {
@@ -49,12 +69,27 @@ export function MapView() {
       console.warn("[map]", e.error?.message ?? e);
       setTileHealth("degraded");
     });
+    // The wind arrow is drawn at runtime, not loaded from a sprite. Add it as soon as the style exists
+    // (MapLibre 6 no longer resolves missing images through the styleimagemissing event).
+    instance.on("style.load", () => {
+      if (!instance.hasImage(WIND_ARROW_IMAGE)) instance.addImage(WIND_ARROW_IMAGE, windArrowImage(), { sdf: true });
+    });
     instance.on("sourcedata", (e) => {
       if (e.sourceId === "omt" && e.isSourceLoaded) setTileHealth("ok");
     });
 
-    // Selection: buildings only in Phase 1.
+    // Selection: data points first (they sit on top), then buildings.
     instance.on("click", (e) => {
+      const box: [[number, number], [number, number]] = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
+      const data = instance.queryRenderedFeatures(box, { layers: CLICKABLE_DATA_LAYERS.filter((id) => instance.getLayer(id)) })[0];
+      if (data && data.geometry.type === "Point") {
+        const p = data.properties ?? {};
+        const lngLat = data.geometry.coordinates as [number, number];
+        if (data.layer.id === "obs-lightning-point") {
+          return select({ kind: "strike", observedAt: String(p.observedAt), type: String(p.type), text: String(p.text), lngLat });
+        }
+        return select({ kind: "station", stationExternalId: String(p.id), name: String(p.name), lngLat });
+      }
       const hit: MapGeoJSONFeature | undefined = instance.queryRenderedFeatures(e.point, { layers: PICKABLE })[0];
       if (!hit) return select(null);
       const p = hit.properties ?? {};
@@ -75,7 +110,7 @@ export function MapView() {
       pending = true;
       requestAnimationFrame(() => {
         pending = false;
-        const over = instance.queryRenderedFeatures(e.point, { layers: PICKABLE }).length > 0;
+        const over = instance.queryRenderedFeatures(e.point, { layers: HOVERABLE.filter((id) => instance.getLayer(id)) }).length > 0;
         instance.getCanvas().style.cursor = over ? "pointer" : "";
       });
     });
@@ -93,6 +128,7 @@ export function MapView() {
       (window as unknown as { __sgMap?: MlMap }).__sgMap = instance;
     }
 
+    instance.once("load", () => setReady(true));
     setMap(instance);
     return () => {
       window.clearInterval(fpsTimer);
@@ -102,7 +138,7 @@ export function MapView() {
 
   // Layer visibility from the registry.
   useEffect(() => {
-    if (!map) return;
+    if (!map || !ready) return;
     const apply = () => {
       for (const layer of LAYER_REGISTRY) {
         if (layer.status !== "available") continue;
@@ -111,20 +147,40 @@ export function MapView() {
         }
       }
     };
-    if (map.isStyleLoaded()) apply();
-    else map.once("load", apply);
-  }, [map, visibility]);
+    apply();
+  }, [map, ready, visibility]);
+
+  // Environmental data: push whatever the API returned into the GeoJSON sources.
+  useEffect(() => {
+    if (!map || !ready) return;
+    const apply = () => {
+      const put = (id: string, data: FeatureCollection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
+      const d = (m: keyof typeof latest) => ("data" in latest[m] ? latest[m].data : undefined);
+      put(DATA_SOURCE_IDS.temperature, stationFeatures(d("air_temperature"), LABELS.temperature));
+      put(DATA_SOURCE_IDS.rainfall, stationFeatures(d("rainfall_5min"), LABELS.rainfall));
+      put(DATA_SOURCE_IDS.humidity, stationFeatures(d("relative_humidity"), LABELS.humidity));
+      put(DATA_SOURCE_IDS.wind, windFeatures(d("wind_speed"), d("wind_direction")));
+      put(DATA_SOURCE_IDS.lightning, lightningFeatures("data" in lightning ? lightning.data : undefined, new Date()));
+    };
+    apply();
+  }, [map, ready, latest, lightning]);
+
+  // Ring around a selected station or strike.
+  useEffect(() => {
+    if (!map || !ready) return;
+    const lngLat = selection && selection.kind !== "building" ? selection.lngLat : null;
+    (map.getSource(DATA_SOURCE_IDS.selection) as GeoJSONSource | undefined)?.setData(selectionFeature(lngLat));
+  }, [map, ready, selection]);
 
   // Highlight the selected building when the tiles give it a stable id.
   useEffect(() => {
-    if (!map) return;
+    if (!map || !ready) return;
     const apply = () => {
       const id = selection?.kind === "building" && typeof selection.id === "number" ? selection.id : null;
       map.setFilter("building-selected", id === null ? SELECTED_BUILDING_FILTER_NONE : ["==", ["id"], id]);
     };
-    if (map.isStyleLoaded()) apply();
-    else map.once("load", apply);
-  }, [map, selection]);
+    apply();
+  }, [map, ready, selection]);
 
   // Camera commands (fly-to presets, reset).
   useEffect(() => {
@@ -151,6 +207,7 @@ export function MapView() {
       {/* h-full, not absolute inset-0: maplibre-gl.css sets .maplibregl-map to position: relative. */}
       <div ref={container} className="h-full w-full" data-testid="map" />
       {map && <CameraControls map={map} />}
+      <MapLegend />
     </div>
   );
 }

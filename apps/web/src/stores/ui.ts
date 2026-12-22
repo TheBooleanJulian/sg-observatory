@@ -10,8 +10,24 @@ export interface SelectedBuilding {
   hide3d: boolean;
 }
 
-/** Phase 2+ adds stations and hazard events to this union. */
-export type Selection = SelectedBuilding | null;
+/** A weather station. The info panel looks up every metric it reports from the data store. */
+export interface SelectedStation {
+  kind: "station";
+  stationExternalId: string;
+  name: string;
+  lngLat: [number, number];
+}
+
+export interface SelectedStrike {
+  kind: "strike";
+  observedAt: string;
+  type: string;
+  text: string;
+  lngLat: [number, number];
+}
+
+/** Phase 3+ adds hazard events to this union. */
+export type Selection = SelectedBuilding | SelectedStation | SelectedStrike | null;
 
 export type TileHealth = "loading" | "ok" | "degraded";
 
