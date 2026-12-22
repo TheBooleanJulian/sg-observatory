@@ -1,0 +1,152 @@
+# Architecture
+
+Status: Phase 0 complete, Phase 1 (geographical foundation) built. 2026-12-21.
+
+## Feasibility summary
+
+| Area | Verdict | Why |
+|---|---|---|
+| 2.5D Singapore map | **Feasible, built** | OpenFreeMap tiles carry building footprints and heights. MapLibre extrudes them smoothly |
+| Live weather (temperature, rain, humidity, wind, lightning, WBGT, UV, PSI, PM2.5, forecasts) | **Feasible** | All 13 endpoints answered on 2026-12-21. Shapes in [API_SCHEMAS.md](API_SCHEMAS.md) |
+| History and replay | **Feasible, with care** | Store our own polls. The source also serves daily history (`?date=`), so backfill is possible within the rate limit |
+| Rain radar | **Blocked on a decision** | Not on data.gov.sg. The weather.gov.sg images are outside the open licence and have no published bounds |
+| PUB flood alerts | **Feasible, schema unverified** | The endpoint works, but no non-empty alert has been seen. Store raw, then tighten |
+| Building heights up close | **Partial** | Only 2% of OSM buildings have a height. The plan in [MAP_DATA.md](MAP_DATA.md) lifts this with HDB data |
+| Coastal tide / water level | **No open real-time source found** | Kept as a pending layer |
+| Fire hotspots | **Feasible** | NASA FIRMS, free key |
+
+## Hosting: decided 2026-12-21
+
+The spec names Cloudflare Pages, a separate Node (Fastify) backend, PostgreSQL + PostGIS and S3 storage. The
+workspace standard for new work is **Cloudflare Workers, plus a schema in the shared Supabase project via
+Hyperdrive, plus R2**. New Zeabur services aren't allowed, and Pages is superseded by Workers static assets. The two
+mostly line up, with one exception: **Fastify does not run on Workers.**
+
+### Chosen: one Worker (Hono)
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    DG[data.gov.sg v2 real-time]
+    FI[NASA FIRMS]
+    RD[(Radar source: TBD)]
+  end
+
+  subgraph CF[Cloudflare]
+    CRON[Cron Triggers<br/>1–60 min per source] --> ING[Ingestion modules<br/>fetch → Zod → normalise → dedupe]
+    ING --> HD[Hyperdrive]
+    ING --> R2[(R2: radar frames,<br/>Singapore PMTiles)]
+    ING --> DO[Durable Object<br/>SSE fan-out]
+    API[Worker: Hono<br/>/api/v1/*  + static web assets] --> HD
+    API --> DO
+  end
+
+  subgraph SB[Supabase: shared project]
+    PG[(schema sg_observatory<br/>PostGIS · least-privilege role)]
+  end
+
+  HD --> PG
+  DG --> ING
+  FI --> ING
+  RD -.-> ING
+
+  WEB[Browser: React + MapLibre] -->|REST, TanStack Query| API
+  WEB -->|EventSource| API
+  WEB -->|vector tiles| OFM[OpenFreeMap → later R2 PMTiles]
+```
+
+- **Worker (Hono)** serves the built web app as static assets plus `/api/v1/*`. Hono replaces Fastify because it
+  runs on Workers. Routes and Zod schemas are as the spec describes.
+- **Cron Triggers** replace long-running Node workers. Each source module keeps its own interval, retries
+  with exponential backoff, and an `ingestion_runs` row per run.
+- **SSE:** one Durable Object holds the open `EventSource` connections. Ingestion posts *dataset changed*
+  events to it, never single readings. This is one extra Cloudflare component, needed because a stateless Worker
+  can't broadcast.
+- **Postgres + PostGIS** sits in the `sg_observatory` schema of the shared Supabase project, through Hyperdrive, with
+  plain SQL migrations in `db/migrations/` (the thebooleanjulian-db format, copied there to apply). No ORM:
+  the spec's Drizzle was dropped to keep dependencies down; the queries live in one file (`apps/worker/src/db.ts`). Enabling the PostGIS extension affects the shared database, so it needs approval.
+- **R2** holds radar frames (if a source is approved) and, later, the Singapore PMTiles extract.
+
+### Not chosen: the spec as written
+
+Workers static assets for the web, Fastify in a **Cloudflare Container**, the same Supabase and R2. This keeps
+Fastify but adds a container (cold starts, more cost, more to maintain). Take it only if a Node-only library
+becomes necessary.
+
+## Repository layout (as built)
+
+```
+apps/web/            React + Vite + Tailwind v4 + MapLibre 6 + Zustand
+  src/app/           layout shell
+  src/components/    header, layer panel, info panel, timeline
+  src/features/map/  style, MapView, camera controls, MapLibre worker setup
+  src/stores/        UI state (Zustand)
+apps/worker/         Cloudflare Worker (Hono)
+  src/app.ts         /api/v1 routes: health, sources, observations/latest, lightning
+  src/sources.ts     source registry and cron routing
+  src/datagov.ts     data.gov.sg client (retry on 429/5xx, key in header)
+  src/normalise.ts   Zod validation + normalisation (families A and C)
+  src/ingest.ts      one run per source → ingestion_runs
+  src/db.ts          all SQL for the sg_observatory schema
+  test/              unit tests on the captured samples, Postgres integration tests
+packages/shared/     layer registry, camera presets, building-height rule, observation types (+ tests)
+db/migrations/       schema SQL
+scripts/db-local.mjs throwaway local Postgres for tests
+docs/                this file, data sources, schemas, map data
+```
+
+Ingestion lives inside `apps/worker` and runs from its cron handler, not in a separate package. It moves out into a
+package only if a second consumer appears. `packages/geospatial` waits until interpolation lands.
+
+## Database schema (proposed, Phase 2/4)
+
+The spec's tables are kept, with these changes:
+
+- `stations` gets `valid_from` / `valid_to`, because station coordinates drift between days.
+- `observations` gets `region_id` (PSI/PM2.5 are regional, not station readings) and
+  `status` (`observed | forecast | estimated`), plus a **unique** `(source_id, coalesce(station_id, region_id), metric, observed_at)`.
+  Indexes: BRIN on `observed_at`, B-tree on `(metric, station_id, observed_at desc)`.
+- `lightning_strikes` is its own table (point geometry, `type`, `observed_at`). Strikes are events, not station readings.
+- `hazard_events.geometry` stays **null** unless the source supplies one. No polygons are generated around points.
+- `radar_frames.bounding_box` must come from the source, or be measured and documented once. Never guessed.
+- `ingestion_runs` as specified, plus `http_status` and `duration_ms`.
+
+**Volume.** At poll cadence: rainfall 92 × 288 a day, plus temperature, humidity, wind speed and direction at
+4 × 18 × 288 a day, plus WBGT 29 × 96 a day, comes to about **55,000 rows a day, roughly 20 million a year**. In the
+**shared** Supabase project that was the main risk. **Decided 2026-12-22: keep everything 72 hours** (raw
+observations, lightning strikes, run records). That caps the table at about 165,000 rows, so partitioning is not
+needed. The Worker prunes once an hour, on the top-of-the-hour station cron. There are no long-term aggregates, so
+history playback (phase 4) covers the last 72 h.
+
+## API (Phase 2+)
+
+The versioned routes from the spec, `/api/v1/...`. Every response carries `observedAt`, `fetchedAt` and `freshness`.
+Errors use one shape: `{ error: { code, message } }`. Bounding box, time range, metric and pagination are query
+parameters, validated with Zod.
+
+## Phased plan
+
+| Phase | Scope | State |
+|---|---|---|
+| 0 | Research, inventory, schemas, this document | ✅ |
+| 1 | Shell, light design system, 2.5D map, camera, layer registry, responsive panels | ✅ |
+| 1b | Self-built Singapore PMTiles with the height rule and HDB enrichment | Planned |
+| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | ✅ Built (not deployed): Worker, schema, family A + lightning, SSE hub, map layers, 72 h retention |
+| 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | |
+| 4 | Charts and timeline replay over the stored 72 h, radar archive (if a source is approved) | |
+| 5 | Wind particles (Three.js, optional), heat interpolation (labelled estimated), FIRMS, coastal, dengue | |
+| 6 | Monitoring, uptime checks, end-to-end tests, performance pass | |
+
+## Technical risks
+
+1. **Radar licensing.** There's no open radar source for Singapore. Without one, the radar layer stays off.
+2. **Shared database size.** Resolved by 72-hour retention (about 165k rows at steady state).
+3. **OpenFreeMap has no SLA.** Mitigation: the PMTiles extract on R2 (Phase 1b).
+4. **Flood alert schema unknown.** Mitigation: raw storage, and a fixture from the first real alert.
+5. **Rate limits.** Fine for polling. Backfill needs a key and throttling.
+6. **Station sparsity.** Only 18 temperature and wind stations. Interpolated surfaces must say so, and the wind
+   particle field must not suggest a measured high-resolution flow.
+7. **New major versions** (MapLibre 6, Vite 8, TypeScript 7). MapLibre 6 needs its worker URL set explicitly
+   once bundled (`features/map/maplibre.ts`).
+8. **Design-system conflict.** The spec's light/teal/Inter palette differs from the Julian Unified UI
+   default. The spec is followed here as the explicit instruction for this project.

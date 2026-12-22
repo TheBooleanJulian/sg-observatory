@@ -1,0 +1,95 @@
+import { LAYER_CATEGORIES, layersInCategory, type MapLayerDefinition } from "@sg-observatory/shared";
+import { useUi } from "../stores/ui";
+import { useData } from "../stores/data";
+import { sgt } from "../data/format";
+
+/** Which /api/v1 metric feeds a data layer, for the status line under its name. */
+const LAYER_METRIC = {
+  temperature: "air_temperature",
+  rainfall: "rainfall_5min",
+  humidity: "relative_humidity",
+  wind: "wind_speed",
+} as const;
+
+function DataStatus({ layerId }: { layerId: string }) {
+  const metric = LAYER_METRIC[layerId as keyof typeof LAYER_METRIC];
+  const state = useData((s) => (metric ? s.latest[metric] : s.lightning));
+  if (state.status === "unavailable") return <span className="block text-[11px] text-muted">No data yet</span>;
+  if (state.status === "error" && !state.data) return <span className="block text-[11px] text-bad">Could not load</span>;
+  const d = "data" in state ? state.data : undefined;
+  if (!d) return null;
+  if ("strikes" in d) return <span className="tabular block text-[11px] text-muted">{d.strikes.length} strikes</span>;
+  const live = d.readings.filter((r) => r.freshness !== "unavailable").length;
+  return (
+    <span className="tabular block text-[11px] text-muted">
+      {live > 0 ? `${live} stations · ${sgt(d.observedAt)}` : "No recent readings"}
+    </span>
+  );
+}
+
+function LayerRow({ layer }: { layer: MapLayerDefinition }) {
+  const on = useUi((s) => s.visibility[layer.id] ?? false);
+  const toggle = useUi((s) => s.toggleLayer);
+  const pending = layer.status === "pending";
+
+  return (
+    <li>
+      <label
+        className={`relative flex items-center justify-between gap-3 rounded px-2 py-1.5 text-[13px] ${pending ? "cursor-not-allowed text-muted" : "cursor-pointer hover:bg-bg"}`}
+        title={pending ? `Connector arrives in phase ${layer.phase}. Nothing is shown until real data is available.` : layer.attribution}
+      >
+        <span className="min-w-0">
+          <span className="block truncate">{layer.label}</span>
+          {pending && <span className="block text-[11px]">Not connected yet · phase {layer.phase}</span>}
+          {!pending && layer.source === "api" && <DataStatus layerId={layer.id} />}
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="peer sr-only"
+          checked={on}
+          disabled={pending}
+          onChange={() => toggle(layer.id)}
+        />
+        <span
+          aria-hidden
+          className={`relative h-4 w-7 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-accent ${on ? "bg-accent" : "bg-line"} ${pending ? "opacity-50" : ""}`}
+        >
+          <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-[left] ${on ? "left-3.5" : "left-0.5"}`} />
+        </span>
+      </label>
+    </li>
+  );
+}
+
+export function LayerPanel() {
+  const setCategory = useUi((s) => s.setCategory);
+  const visibility = useUi((s) => s.visibility);
+
+  return (
+    <nav aria-label="Map layers" className="flex flex-col gap-4 p-3">
+      {LAYER_CATEGORIES.map((cat) => {
+        const layers = layersInCategory(cat.id);
+        const available = layers.filter((l) => l.status === "available");
+        const allOn = available.length > 0 && available.every((l) => visibility[l.id]);
+        return (
+          <section key={cat.id}>
+            <div className="mb-1 flex items-center justify-between px-2">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">{cat.label}</h2>
+              {available.length > 0 && (
+                <button className="text-[11px] text-accent hover:underline" onClick={() => setCategory(cat.id, !allOn)}>
+                  {allOn ? "Hide all" : "Show all"}
+                </button>
+              )}
+            </div>
+            <ul>
+              {layers.map((layer) => (
+                <LayerRow key={layer.id} layer={layer} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </nav>
+  );
+}

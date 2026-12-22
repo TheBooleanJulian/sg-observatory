@@ -1,0 +1,21 @@
+{
+  "name": "sg-observatory",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SG Observatory: Singapore environmental intelligence on a 2.5D digital twin.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @sg-observatory/web",
+    "dev:worker": "npm run build -w @sg-observatory/web && npm run dev -w @sg-observatory/worker",
+    "build": "npm run build -w @sg-observatory/web && npm run build -w @sg-observatory/worker",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:local": "node scripts/db-local.mjs"
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}
