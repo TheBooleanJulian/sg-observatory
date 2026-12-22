@@ -56,10 +56,17 @@ type LightningReading = { location: { latitude: string; longitude: string }; typ
 type WbgtReading = { station: { id: string; name: string; townCenter: string }; location: { latitude: string; longitude: string };
                      wbgt: string /* "26.8" */; heatStress: "Low" | string /* other categories not yet observed */ };
 
-// flood alerts: unknown. Every record sampled had readings: [].
+// flood alerts: CAP 1.2 messages (captured 2026-12-01: docs/samples/flood-alerts-2026-12-01.json).
+// Most records have readings: []. A message record adds these fields to `item`:
+type FloodItem = { identifier: string; msgType: "Alert" | "Cancel" /* "Update" per CAP, not seen */; status: "Actual" | string;
+                   references?: string /* "sender,identifier,sent" of the message it ends */; readings: FloodReading[] };
+type FloodReading = { event: "Flood"; severity: string; urgency: string; certainty: string; headline: string; description: string;
+                      instruction: string; area: { areaDesc: string; circle: [lat: string, lon: string, radius: string] } };
 ```
 
 - Numbers arrive as **strings** here. Parse them and reject anything that isn't finite.
+- Each flood message appears in one record, not in every record while the flood lasts. An alert is active from its
+  "Alert" until a message whose `references` name it (`activeFloodAlerts` in `packages/shared/src/floods.ts`).
 - `/weather/flood-alerts` without a date returns the last 25 two-minute records plus a `paginationToken`.
 
 ## Family D: national / hourly

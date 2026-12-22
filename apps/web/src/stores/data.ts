@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   METRICS,
   type ApiError,
+  type FloodAlertsResponse,
   type LatestResponse,
   type LightningResponse,
   type MetricId,
@@ -24,7 +25,7 @@ export type StreamState = "connecting" | "live" | "offline";
 const METRIC_IDS = Object.keys(METRICS) as MetricId[];
 export const LIGHTNING_WINDOW_MINUTES = 30;
 
-async function getJson<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; unavailable: boolean; message: string }> {
+export async function getJson<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; unavailable: boolean; message: string }> {
   try {
     const res = await fetch(path, { headers: { accept: "application/json" } });
     const body = (await res.json().catch(() => null)) as T | ApiError | null;
@@ -45,6 +46,8 @@ function settle<T>(prev: LoadState<T>, r: Awaited<ReturnType<typeof getJson<T>>>
 interface DataState {
   latest: Record<MetricId, LoadState<LatestResponse>>;
   lightning: LoadState<LightningResponse>;
+  /** PUB messages of the last 24 h; activeFloodAlerts picks the ones in force. */
+  floods: LoadState<FloodAlertsResponse>;
   sources: LoadState<SourcesResponse>;
   stream: StreamState;
   /** When the browser last received anything from the API. */
@@ -52,6 +55,7 @@ interface DataState {
 
   refreshMetric: (metric: MetricId) => Promise<void>;
   refreshLightning: () => Promise<void>;
+  refreshFloods: () => Promise<void>;
   refreshSources: () => Promise<void>;
   refreshAll: () => Promise<void>;
   setStream: (s: StreamState) => void;
@@ -62,11 +66,13 @@ const loading = <T,>(prev: LoadState<T>): LoadState<T> => ({ status: "loading", 
 export const useData = create<DataState>((set, get) => ({
   latest: Object.fromEntries(METRIC_IDS.map((m) => [m, { status: "idle" }])) as Record<MetricId, LoadState<LatestResponse>>,
   lightning: { status: "idle" },
+  floods: { status: "idle" },
   sources: { status: "idle" },
   stream: "connecting",
   lastRefreshAt: null,
 
   refreshMetric: async (metric) => {
+    if (!METRIC_IDS.includes(metric)) return; // a newer Worker may announce metrics this page does not know
     set((s) => ({ latest: { ...s.latest, [metric]: loading(s.latest[metric]) } }));
     const r = await getJson<LatestResponse>(`/api/v1/observations/latest?metric=${metric}`);
     set((s) => ({
@@ -79,6 +85,11 @@ export const useData = create<DataState>((set, get) => ({
     const r = await getJson<LightningResponse>(`/api/v1/lightning?minutes=${LIGHTNING_WINDOW_MINUTES}`);
     set((s) => ({ lightning: settle(s.lightning, r) }));
   },
+  refreshFloods: async () => {
+    set((s) => ({ floods: loading(s.floods) }));
+    const r = await getJson<FloodAlertsResponse>("/api/v1/flood-alerts?hours=24");
+    set((s) => ({ floods: settle(s.floods, r) }));
+  },
   refreshSources: async () => {
     set((s) => ({ sources: loading(s.sources) }));
     const r = await getJson<SourcesResponse>("/api/v1/sources");
@@ -86,7 +97,7 @@ export const useData = create<DataState>((set, get) => ({
   },
   refreshAll: async () => {
     const g = get();
-    await Promise.all([...METRIC_IDS.map((m) => g.refreshMetric(m)), g.refreshLightning(), g.refreshSources()]);
+    await Promise.all([...METRIC_IDS.map((m) => g.refreshMetric(m)), g.refreshLightning(), g.refreshFloods(), g.refreshSources()]);
   },
   setStream: (stream) => set({ stream }),
 }));

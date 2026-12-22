@@ -5,8 +5,10 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import {
   METRICS,
+  RETENTION_HOURS,
   freshnessOf,
   type ApiError,
+  type FloodAlertsResponse,
   type Freshness,
   type LatestResponse,
   type LightningResponse,
@@ -14,7 +16,18 @@ import {
   type SourcesResponse,
 } from "@sg-observatory/shared";
 import { dbCheck, withDb } from "thebooleanjulian-bot-core/db";
-import { hasDatabase, latestByStation, recentStrikes, runStatus, type Env, type RunStatusRow } from "./db";
+import {
+  STRIKE_HISTORY_LIMIT,
+  floodMessages,
+  hasDatabase,
+  historySeriesJson,
+  latestByStation,
+  recentStrikes,
+  runStatus,
+  strikeHistoryJson,
+  type Env,
+  type RunStatusRow,
+} from "./db";
 import { ALL_SOURCES } from "./sources";
 
 /** Name of the single LiveHub Durable Object instance (hub.ts). */
@@ -25,6 +38,17 @@ type AppContext = Context<{ Bindings: Env }>;
 const metricIds = Object.keys(METRICS) as [MetricId, ...MetricId[]];
 const latestQuery = z.object({ metric: z.enum(metricIds) });
 const lightningQuery = z.object({ minutes: z.coerce.number().int().min(1).max(180).default(30) });
+
+const hours = z.coerce.number().int().min(1).max(RETENTION_HOURS).default(24);
+const historyQuery = z.object({ metric: z.enum(metricIds), hours, series: z.string().regex(/^[\w-]{1,32}$/).optional() });
+const hoursQuery = z.object({ hours });
+const HOURS_ERROR = `hours must be an integer from 1 to ${RETENTION_HOURS}`;
+
+/** A window ending now and starting on a whole minute, since history times are minutes after its start. */
+function windowOf(h: number): { from: Date; to: Date } {
+  const to = new Date();
+  return { from: new Date(Math.floor(to.getTime() / 60_000) * 60_000 - h * 3600_000), to };
+}
 
 function errorBody(code: string, message: string): ApiError {
   return { error: { code, message } };
@@ -124,6 +148,38 @@ export function createApp() {
     const strikes = await withDb(c.env, ctxOf(c), (sql) => recentStrikes(sql, q.data.minutes));
     const body: LightningResponse = { fetchedAt: new Date().toISOString(), windowMinutes: q.data.minutes, strikes };
     return c.json(body);
+  });
+
+  app.get("/api/v1/flood-alerts", async (c) => {
+    const q = hoursQuery.safeParse(c.req.query());
+    if (!q.success) return c.json(errorBody("bad_request", HOURS_ERROR), 400);
+    if (!hasDatabase(c.env)) return c.json(errorBody("db_unavailable", "No database is configured yet"), 503);
+    const messages = await withDb(c.env, ctxOf(c), (sql) => floodMessages(sql, q.data.hours));
+    const body: FloodAlertsResponse = { fetchedAt: new Date().toISOString(), hours: q.data.hours, messages };
+    return c.json(body);
+  });
+
+  // History. The series arrive from Postgres as JSON text and are passed through unparsed.
+  const HISTORY_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" };
+
+  app.get("/api/v1/history", async (c) => {
+    const q = historyQuery.safeParse(c.req.query());
+    if (!q.success) return c.json(errorBody("bad_request", `metric must be one of: ${metricIds.join(", ")}; ${HOURS_ERROR}`), 400);
+    if (!hasDatabase(c.env)) return c.json(errorBody("db_unavailable", "No database is configured yet"), 503);
+    const { from, to } = windowOf(q.data.hours);
+    const series = await withDb(c.env, ctxOf(c), (sql) => historySeriesJson(sql, q.data.metric, from, q.data.series ?? null));
+    const head = JSON.stringify({ metric: q.data.metric, from: from.toISOString(), to: to.toISOString() });
+    return c.body(`${head.slice(0, -1)},"series":${series}}`, 200, HISTORY_HEADERS);
+  });
+
+  app.get("/api/v1/history/lightning", async (c) => {
+    const q = hoursQuery.safeParse(c.req.query());
+    if (!q.success) return c.json(errorBody("bad_request", HOURS_ERROR), 400);
+    if (!hasDatabase(c.env)) return c.json(errorBody("db_unavailable", "No database is configured yet"), 503);
+    const { from, to } = windowOf(q.data.hours);
+    const { body, count } = await withDb(c.env, ctxOf(c), (sql) => strikeHistoryJson(sql, from));
+    const head = JSON.stringify({ from: from.toISOString(), to: to.toISOString(), truncated: count >= STRIKE_HISTORY_LIMIT });
+    return c.body(`${head.slice(0, -1)},"strikes":${body}}`, 200, HISTORY_HEADERS);
   });
 
   // Live updates. The Durable Object holds the stream; the response is re-wrapped so headers stay mutable.

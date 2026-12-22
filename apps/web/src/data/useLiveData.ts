@@ -33,6 +33,7 @@ export function useLiveData(): void {
         for (const s of event.sources) {
           if (s.metric) void store.refreshMetric(s.metric);
           else if (s.kind === "lightning") void store.refreshLightning();
+          else if (s.kind === "flood") void store.refreshFloods();
         }
         void store.refreshSources();
       });

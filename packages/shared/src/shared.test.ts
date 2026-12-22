@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeFloodAlerts,
+  bandOf,
+  latestAt,
+  strikesAt,
+  type FloodMessage,
   freshnessOf,
   CAMERA_PRESETS,
   LAYER_CATEGORIES,
@@ -30,6 +35,7 @@ describe("layer registry", () => {
     for (const layer of LAYER_REGISTRY) {
       if (layer.status === "available") expect(layer.styleLayers.length).toBeGreaterThan(0);
       else expect(layer.phase).toBeGreaterThan(1);
+      if (layer.status === "panel") expect(layer.styleLayers).toEqual([]);
     }
   });
 
@@ -128,5 +134,61 @@ describe("freshnessOf", () => {
     expect(freshnessOf(ago(25 * 3600), 60, now)).toBe("unavailable");
     expect(freshnessOf(null, 60, now)).toBe("unavailable");
     expect(freshnessOf("not a date", 60, now)).toBe("unavailable");
+  });
+});
+
+describe("advisory bands", () => {
+  it("switches exactly at the published limits", () => {
+    expect([50, 51, 101, 201, 301].map((v) => bandOf("psi_24h", v)?.label)).toEqual(["Good", "Moderate", "Unhealthy", "Very unhealthy", "Hazardous"]);
+    expect([55, 56, 151, 251].map((v) => bandOf("pm25_1h", v)?.label)).toEqual(["Normal", "Elevated", "High", "Very high"]);
+    expect([30.9, 31, 33].map((v) => bandOf("wbgt", v)?.label)).toEqual(["Low", "Moderate", "High"]);
+    expect([2, 3, 6, 8, 11].map((v) => bandOf("uv_index", v)?.label)).toEqual(["Low", "Moderate", "High", "Very high", "Extreme"]);
+    expect(bandOf("air_temperature", 30)).toBeNull();
+  });
+});
+
+describe("flood alerts", () => {
+  const msg = (identifier: string, msgType: string, observedAt: string, references: string[] = []): FloodMessage => ({
+    identifier, msgType, observedAt, references, headline: "", description: "", instruction: "", area: "", severity: "", lat: 1.3, lon: 103.8,
+  });
+  const messages = [msg("b", "Cancel", "2026-12-01T16:29:00+08:00", ["a"]), msg("a", "Alert", "2026-12-01T16:03:00+08:00")];
+  const active = (t: string, m = messages) => activeFloodAlerts(m, new Date(t)).map((x) => x.identifier);
+
+  it("is active from the alert until its cancellation", () => {
+    expect(active("2026-12-01T16:00:00+08:00")).toEqual([]);
+    expect(active("2026-12-01T16:10:00+08:00")).toEqual(["a"]);
+    expect(active("2026-12-01T16:30:00+08:00")).toEqual([]);
+  });
+  it("replaces an alert by its update, and expires one whose cancellation never came", () => {
+    const m = [msg("a", "Alert", "2026-12-01T16:00:00+08:00"), msg("u", "Update", "2026-12-01T17:00:00+08:00", ["a"])];
+    expect(active("2026-12-01T17:30:00+08:00", m)).toEqual(["u"]);
+    expect(active("2026-12-01T21:30:00+08:00", m)).toEqual([]);
+  });
+});
+
+describe("replay", () => {
+  const from = "2026-12-22T00:00:00.000Z";
+  const at = (min: number) => new Date(Date.parse(from) + min * 60_000);
+  const h = { metric: "rainfall_5min" as const, from, to: at(120).toISOString(), series: [
+    { id: "S1", name: "One", lat: 1.3, lon: 103.8, points: [[0, 0], [5, 2.4], [90, 0]] as [number, number][] },
+    { id: "S2", name: "Two", lat: 1.4, lon: 103.9, points: [[60, 1]] as [number, number][] },
+  ] };
+
+  it("shows the last reading at or before the moment, never a later one", () => {
+    expect(latestAt(h, at(4)).readings.map((r) => [r.stationExternalId, r.value])).toEqual([["S1", 0]]);
+    expect(latestAt(h, at(5)).readings[0]!.value).toBe(2.4);
+    expect(latestAt(h, at(5)).observedAt).toBe(at(5).toISOString());
+  });
+  it("judges freshness at the replayed moment, so a gap shows as stale", () => {
+    expect(latestAt(h, at(6)).readings[0]!.freshness).toBe("fresh");
+    expect(latestAt(h, at(80)).readings.map((r) => r.freshness)).toEqual(["stale", "fresh"]);
+  });
+  it("has nothing before the first reading", () => {
+    expect(latestAt(h, at(-1))).toMatchObject({ observedAt: null, freshness: "unavailable", readings: [] });
+  });
+  it("returns only the strikes inside the window", () => {
+    const s = { from, to: h.to, truncated: false, strikes: [[1, 1.3, 103.8, "C"], [20, 1.3, 103.8, "C"], [40, 1.3, 103.8, "G"]] as [number, number, number, string][] };
+    expect(strikesAt(s, at(31), 30).strikes.map((x) => x.observedAt)).toEqual([at(20).toISOString()]);
+    expect(strikesAt(s, at(45), 30).strikes.map((x) => x.type)).toEqual(["G", "C"]);
   });
 });

@@ -2,7 +2,7 @@
 // env.SQL in tests). All SQL for the sg_observatory schema lives here.
 
 import type postgres from "postgres";
-import type { LightningStrike, MetricId, NormalisedObservation, Station } from "@sg-observatory/shared";
+import type { FloodMessage, LightningStrike, MetricId, NormalisedObservation, Station } from "@sg-observatory/shared";
 import type { StrikeRow } from "./normalise";
 
 export type Sql = postgres.Sql;
@@ -55,7 +55,8 @@ export async function insertObservations(sql: Sql, observations: NormalisedObser
     quality: o.quality,
     lat: o.location?.lat ?? null,
     lon: o.location?.lon ?? null,
-    metadata: JSON.stringify(o.metadata),
+    // sql.json, not JSON.stringify: a plain string would be encoded a second time and stored as a JSON string.
+    metadata: sql.json(o.metadata as postgres.JSONValue),
   }));
   const result = await sql`insert into sg_observatory.observations ${sql(rows)} on conflict do nothing`;
   return result.count;
@@ -74,6 +75,86 @@ export async function insertStrikes(sql: Sql, strikes: StrikeRow[], fetchedAt: s
   }));
   const result = await sql`insert into sg_observatory.lightning_strikes ${sql(rows)} on conflict do nothing`;
   return result.count;
+}
+
+const FLOOD_METRIC = "flood_alert";
+
+/**
+ * Flood messages live in the observations table: one row per CAP message, keyed by its identifier, value 1 for an
+ * alert and 0 for its cancellation, with the message itself in metadata. That gives them the same dedup and retention.
+ */
+export async function insertFloodMessages(sql: Sql, sourceId: string, messages: FloodMessage[], fetchedAt: string): Promise<number> {
+  if (messages.length === 0) return 0;
+  const rows = messages.map((m) => ({
+    source_id: sourceId,
+    series_key: m.identifier,
+    metric: FLOOD_METRIC,
+    value: m.msgType === "Cancel" ? 0 : 1,
+    unit: "alert",
+    observed_at: m.observedAt,
+    fetched_at: fetchedAt,
+    status: "observed",
+    quality: "ok",
+    lat: m.lat,
+    lon: m.lon,
+    metadata: sql.json(m as unknown as postgres.JSONValue),
+  }));
+  const result = await sql`insert into sg_observatory.observations ${sql(rows)} on conflict do nothing`;
+  return result.count;
+}
+
+/** Messages of the last `hours`, newest first. Which are still active is decided by activeFloodAlerts (shared). */
+export async function floodMessages(sql: Sql, hours: number): Promise<FloodMessage[]> {
+  const rows = await sql`
+    select metadata, observed_at from sg_observatory.observations
+    where metric = ${FLOOD_METRIC} and observed_at > now() - make_interval(hours => ${hours})
+    order by observed_at desc
+    limit 500`;
+  return rows.map((r) => ({ ...(typeof r.metadata === "string" ? JSON.parse(r.metadata) : r.metadata), observedAt: iso(r.observed_at) }) as FloodMessage);
+}
+
+/**
+ * Stored history of one metric as finished JSON text (HistoryResponse["series"]). Postgres builds it, so the
+ * Worker never parses tens of thousands of rows within its CPU limit.
+ */
+export async function historySeriesJson(sql: Sql, metric: MetricId, from: Date, series: string | null): Promise<string> {
+  const start = from.toISOString();
+  const [row] = await sql`
+    select coalesce(json_agg(json_build_object(
+      'id', h.series_key, 'name', coalesce(s.name, initcap(h.series_key)), 'lat', h.lat, 'lon', h.lon, 'points', h.points
+    ) order by h.series_key), '[]')::text as body
+    from (
+      select o.series_key,
+        (array_agg(o.lat order by o.observed_at desc))[1] as lat,
+        (array_agg(o.lon order by o.observed_at desc))[1] as lon,
+        json_agg(json_build_array(round(extract(epoch from o.observed_at - ${start}::timestamptz) / 60)::int, o.value) order by o.observed_at) as points
+      from sg_observatory.observations o
+      where o.metric = ${metric} and o.observed_at >= ${start}::timestamptz
+        and (${series}::text is null or o.series_key = ${series}::text)
+      group by o.series_key
+    ) h
+    left join lateral (
+      select st.name from sg_observatory.stations st
+      where st.network = 'nea' and st.external_id = h.series_key
+      order by st.last_seen desc limit 1
+    ) s on true`;
+  return String(row!.body);
+}
+
+export const STRIKE_HISTORY_LIMIT = 20_000;
+
+/** Strikes since `from` as finished JSON text (StrikeHistoryResponse["strikes"]), keeping the newest when over the limit. */
+export async function strikeHistoryJson(sql: Sql, from: Date): Promise<{ body: string; count: number }> {
+  const start = from.toISOString();
+  const [row] = await sql`
+    select count(*)::int as count, coalesce(json_agg(json_build_array(
+      round((extract(epoch from l.observed_at - ${start}::timestamptz) / 60)::numeric, 2), l.lat, l.lon, l.type
+    ) order by l.observed_at), '[]')::text as body
+    from (
+      select observed_at, lat, lon, type from sg_observatory.lightning_strikes
+      where observed_at >= ${start}::timestamptz order by observed_at desc limit ${STRIKE_HISTORY_LIMIT}
+    ) l`;
+  return { body: String(row!.body), count: Number(row!.count) };
 }
 
 export interface RunRecord {
@@ -118,19 +199,20 @@ export async function pruneOlderThan(sql: Sql, hours: number): Promise<Record<st
 export interface LatestRow {
   stationExternalId: string;
   stationName: string;
-  lat: number;
-  lon: number;
+  lat: number | null;
+  lon: number | null;
   value: number;
   unit: string;
   observedAt: string;
+  category?: string;
 }
 
-/** Each station's newest reading of one metric within the last 24 h. Stations with nothing newer are absent. */
+/** The newest reading of one metric per station, region or nation within the last 24 h. Series with nothing newer are absent. */
 export async function latestByStation(sql: Sql, metric: MetricId): Promise<LatestRow[]> {
   const rows = await sql`
     select distinct on (o.series_key)
-      o.station_external_id, coalesce(s.name, o.station_external_id) as name,
-      o.lat, o.lon, o.value, o.unit, o.observed_at
+      o.series_key, coalesce(s.name, initcap(o.series_key)) as name,
+      o.lat, o.lon, o.value, o.unit, o.observed_at, o.metadata->>'category' as category
     from sg_observatory.observations o
     left join lateral (
       select st.name from sg_observatory.stations st
@@ -139,16 +221,16 @@ export async function latestByStation(sql: Sql, metric: MetricId): Promise<Lates
     ) s on true
     where o.metric = ${metric}
       and o.observed_at > now() - interval '24 hours'
-      and o.station_external_id is not null and o.lat is not null and o.lon is not null
     order by o.series_key, o.observed_at desc`;
   return rows.map((r) => ({
-    stationExternalId: String(r.station_external_id),
+    stationExternalId: String(r.series_key),
     stationName: String(r.name),
-    lat: Number(r.lat),
-    lon: Number(r.lon),
+    lat: r.lat == null ? null : Number(r.lat),
+    lon: r.lon == null ? null : Number(r.lon),
     value: Number(r.value),
     unit: String(r.unit),
     observedAt: iso(r.observed_at),
+    ...(r.category == null ? {} : { category: String(r.category) }),
   }));
 }
 

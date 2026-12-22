@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LatestResponse, LatestReading } from "@sg-observatory/shared";
-import { LABELS, dataSources, lightningFeatures, stationFeatures, windFeatures } from "./dataLayers";
+import { LABELS, dataSources, floodFeatures, lightningFeatures, stationFeatures, windFeatures } from "./dataLayers";
 
 const reading = (id: string, value: number, freshness: LatestReading["freshness"] = "fresh"): LatestReading => ({
   stationExternalId: id,
@@ -53,5 +53,17 @@ describe("data layers", () => {
       now,
     );
     expect(fc.features.map((f) => f.properties?.opacity)).toEqual([1, 0.5]);
+  });
+
+  it("never draws a national value, and prints the advisory level with each heat stress reading", () => {
+    expect(stationFeatures(response([{ ...reading("national", 6), lat: null, lon: null }]), LABELS.wbgt).features).toEqual([]);
+    const fc = stationFeatures({ ...response([reading("S124", 31.5)]), metric: "wbgt" }, LABELS.wbgt);
+    expect(fc.features[0]!.properties).toMatchObject({ level: 1, label: "31.5 Moderate" });
+  });
+
+  it("maps flood alerts only where PUB gave coordinates", () => {
+    const alert = { identifier: "a", msgType: "Alert", observedAt: "", references: [], headline: "", description: "", instruction: "", area: "Pesawat Drive, Singapore", severity: "", lat: 1.32, lon: 103.72 };
+    const fc = floodFeatures([alert, { ...alert, identifier: "b", lat: null, lon: null }]);
+    expect(fc.features.map((f) => f.properties?.label)).toEqual(["Flood: Pesawat Drive"]);
   });
 });

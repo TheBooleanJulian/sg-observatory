@@ -1,7 +1,7 @@
 {
   "name": "sg-observatory",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SG Observatory: Singapore environmental intelligence on a 2.5D digital twin.",
   "workspaces": [
     "apps/*",

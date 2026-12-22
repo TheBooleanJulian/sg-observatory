@@ -14,6 +14,11 @@ export function lightningEnvelope(): unknown {
   return { code: 0, data: { records: [sample("lightning-record-2025-11-20")] }, errorMsg: "" };
 }
 
+/** PUB's flash flood alert of 2026-12-01 (Pesawat Drive) and its cancellation. */
+export function floodSample(): unknown {
+  return JSON.parse(readFileSync(dir + "../flood-alerts-2026-12-01.json", "utf8"));
+}
+
 /** A fetch that serves samples by path, as data.gov.sg would. */
 export function sampleFetch(overrides: Record<string, unknown> = {}): typeof fetch {
   const byPath: Record<string, unknown> = {
@@ -23,6 +28,11 @@ export function sampleFetch(overrides: Record<string, unknown> = {}): typeof fet
     "/wind-speed": sample("wind-speed"),
     "/wind-direction": sample("wind-direction"),
     "/weather?api=lightning": lightningEnvelope(),
+    "/weather?api=wbgt": sample("weather_api_wbgt"),
+    "/psi": sample("psi"),
+    "/pm25": sample("pm25"),
+    "/uv": sample("uv"),
+    "/weather/flood-alerts": floodSample(),
     ...overrides,
   };
   return (async (input: RequestInfo | URL) => {

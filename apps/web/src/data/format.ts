@@ -1,4 +1,4 @@
-import type { Freshness } from "@sg-observatory/shared";
+import { METRICS, type Freshness, type MetricId } from "@sg-observatory/shared";
 
 const sgtClock = new Intl.DateTimeFormat("en-SG", {
   timeZone: "Asia/Singapore",
@@ -23,6 +23,20 @@ export function sgt(iso: string | null | undefined, now = new Date()): string {
   const sameDay = sgtDateTime.format(t).split(",")[0] === sgtDateTime.format(now).split(",")[0];
   return sameDay ? sgtClock.format(t) : sgtDateTime.format(t);
 }
+
+/** "22 Dec, 18:54", always with the date. */
+export function sgtFull(t: Date): string {
+  return sgtDateTime.format(t);
+}
+
+export function formatValue(metric: MetricId, v: number): string {
+  const { digits, unit } = METRICS[metric];
+  if (metric === "wind_direction") return `${Math.round(v)}° (from)`;
+  return `${v.toFixed(digits)}${unit && ` ${unit}`}`;
+}
+
+/** Colour of an advisory band, by level. The band's name is always printed next to it. */
+export const LEVEL_TEXT = ["text-ok", "text-warn", "text-bad", "text-bad", "text-bad"] as const;
 
 /** "just now", "4 min ago", "2 h ago". */
 export function ago(iso: string | null | undefined, now = new Date()): string {
