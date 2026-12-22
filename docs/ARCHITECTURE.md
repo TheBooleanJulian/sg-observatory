@@ -113,8 +113,10 @@ The spec's tables are kept, with these changes:
 
 **Volume.** At poll cadence: rainfall 92 × 288 a day, plus temperature, humidity, wind speed and direction at
 4 × 18 × 288 a day, plus WBGT 29 × 96 a day, comes to about **55,000 rows a day, roughly 20 million a year**. In the
-**shared** Supabase project that is the main risk. Proposal: keep raw rows 90 days, keep hourly aggregates
-(min/mean/max/sum) permanently, and partition `observations` by month from the start.
+**shared** Supabase project that was the main risk. **Decided 2026-12-22: keep everything 72 hours** (raw
+observations, lightning strikes, run records). That caps the table at about 165,000 rows, so partitioning is not
+needed. The Worker prunes once an hour, on the top-of-the-hour station cron. There are no long-term aggregates, so
+history playback (phase 4) covers the last 72 h.
 
 ## API (Phase 2+)
 
@@ -129,16 +131,16 @@ parameters, validated with Zod.
 | 0 | Research, inventory, schemas, this document | ✅ |
 | 1 | Shell, light design system, 2.5D map, camera, layer registry, responsive panels | ✅ |
 | 1b | Self-built Singapore PMTiles with the height rule and HDB enrichment | Planned |
-| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | In progress: Worker, schema, family A + lightning done; SSE and map layers next |
+| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | ✅ Built (not deployed): Worker, schema, family A + lightning, SSE hub, map layers, 72 h retention |
 | 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | |
-| 4 | History storage, backfill, charts, timeline replay, radar archive (if a source is approved) | |
+| 4 | Charts and timeline replay over the stored 72 h, radar archive (if a source is approved) | |
 | 5 | Wind particles (Three.js, optional), heat interpolation (labelled estimated), FIRMS, coastal, dengue | |
 | 6 | Monitoring, uptime checks, end-to-end tests, performance pass | |
 
 ## Technical risks
 
 1. **Radar licensing.** There's no open radar source for Singapore. Without one, the radar layer stays off.
-2. **Shared database size.** About 20 M rows a year. Retention and aggregates are needed from the first migration.
+2. **Shared database size.** Resolved by 72-hour retention (about 165k rows at steady state).
 3. **OpenFreeMap has no SLA.** Mitigation: the PMTiles extract on R2 (Phase 1b).
 4. **Flood alert schema unknown.** Mitigation: raw storage, and a fixture from the first real alert.
 5. **Rate limits.** Fine for polling. Backfill needs a key and throttling.
