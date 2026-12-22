@@ -8,7 +8,7 @@ const at = (iso: string) => new Date(iso);
 describe("regional layers", () => {
   it("are empty until their source answers", () => {
     const now = at("2026-12-23T00:00:00Z");
-    for (const fc of [flightFeatures(undefined), fireFeatures(undefined, now), pressureFeatures(undefined, now)]) expect(fc.features).toEqual([]);
+    for (const fc of [flightFeatures(undefined, now), fireFeatures(undefined, now), pressureFeatures(undefined, now)]) expect(fc.features).toEqual([]);
   });
 
   it("draws isobars only for hours the model covers", () => {
@@ -23,7 +23,7 @@ describe("regional layers", () => {
 
   it("names aircraft by callsign, then registration, then address", () => {
     const a: Aircraft = { hex: "76cc66", callsign: "SIA605", registration: "9V-SMF", type: null, lat: 1, lon: 103, altitudeFt: 35_000, onGround: false, speedKt: 1, track: null, climbFpm: null, ageSeconds: 0 };
-    const labels = flightFeatures({ fetchedAt: "", source: "adsb.fi", aircraft: [a, { ...a, callsign: null, altitudeFt: 5020 }, { ...a, callsign: null, registration: null, onGround: true }] }).features.map((f) => f.properties?.label);
+    const labels = flightFeatures({ fetchedAt: "", aircraft: [a, { ...a, callsign: null, altitudeFt: 5020 }, { ...a, callsign: null, registration: null, onGround: true }] }, new Date()).features.map((f) => f.properties?.label);
     expect(labels).toEqual(["SIA605\nFL350", "9V-SMF\n5000 ft", "76CC66\nOn ground"]);
     expect(altitudeLabel(null, false)).toBe("Altitude not sent");
   });

@@ -29,7 +29,7 @@ flowchart LR
   subgraph Sources
     DG[data.gov.sg v2 real-time]
     FI[NASA FIRMS]
-    RD[RainViewer, Open-Meteo,<br/>adsb.fi / adsb.lol]
+    RD[RainViewer, Open-Meteo,<br/>adsb.lol]
   end
 
   subgraph CF[Cloudflare]
@@ -179,7 +179,7 @@ hands components either it or the live data, so nothing on screen can mix the tw
 
 ## Technical risks
 
-1. **Free services without guarantees.** RainViewer, adsb.fi and Open-Meteo are non-commercial and may change or block us.
+1. **Free services without guarantees.** RainViewer and Open-Meteo are non-commercial, and any of them, adsb.lol too, may change or block us.
    Each layer fails on its own and says so.
 2. **Shared database size.** Resolved by 72-hour retention (about 165k rows at steady state).
 3. **OpenFreeMap has no SLA.** Mitigation: the PMTiles extract on R2 (Phase 1b).

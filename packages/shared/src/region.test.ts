@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LatestReading, LatestResponse } from "./observations";
-import { blur, dewPoint, dewPoints, fieldAt, gridTime, isobars, isolines, refine, sampleField, stationWinds, windAt, windVector, type ForecastGrid } from "./region";
+import { blur, carryForward, dewPoint, dewPoints, fieldAt, gridTime, isobars, isolines, refine, sampleField, stationWinds, windAt, windVector, type ForecastGrid } from "./region";
 
 const reading = (id: string, value: number, observedAt = "2026-12-23T00:00:00.000Z", freshness: LatestReading["freshness"] = "fresh"): LatestReading =>
   ({ stationExternalId: id, stationName: id, lat: 1.35, lon: 103.8, value, unit: "", observedAt, freshness });
@@ -60,6 +60,20 @@ describe("isolines", () => {
   it("labels isobars in hPa at the right longitude", () => {
     const line = isobars(grid, grid.pressure[0]!).find((b) => b.hPa === 1009)!;
     for (const [lon] of line.line) expect(lon).toBeCloseTo(101, 1);
+  });
+});
+
+describe("aircraft between updates", () => {
+  const a = { hex: "a", callsign: null, registration: null, type: null, lat: 0, lon: 103, altitudeFt: 30_000, onGround: false, speedKt: 360, track: 90, climbFpm: null, ageSeconds: 0 };
+  it("moves along its track at its ground speed, for a limited time", () => {
+    expect(carryForward(a, 10).lon).toBeCloseTo(103 + 1 / 60); // 360 kt is 1 NM in 10 s
+    expect(carryForward(a, 10).lat).toBeCloseTo(0);
+    expect(carryForward({ ...a, ageSeconds: 10 }, 0).lon).toBeCloseTo(103 + 1 / 60);
+    expect(carryForward(a, 9999).lon).toBeCloseTo(103 + 9 / 60);
+  });
+  it("stays put on the ground or without a speed", () => {
+    expect(carryForward({ ...a, onGround: true }, 30).lon).toBe(103);
+    expect(carryForward({ ...a, speedKt: null }, 30).lon).toBe(103);
   });
 });
 

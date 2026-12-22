@@ -85,7 +85,7 @@ export const LAYER_REGISTRY: MapLayerDefinition[] = [
   { id: "pm25", label: "PM2.5 (1-hour)", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: ["obs-pm25-label"], status: "available", phase: 3, attribution: DATAGOV },
   { id: "fire-hotspots", label: "Regional fire hotspots", category: "air-quality", enabledByDefault: false, source: "regional", styleLayers: ["fire-point"], status: "available", phase: 5, attribution: "NASA FIRMS (VIIRS)" },
   { id: "dengue", label: "Dengue clusters", category: "environmental-health", enabledByDefault: false, source: "regional", styleLayers: ["dengue-fill", "dengue-outline", "dengue-label"], status: "available", phase: 5, attribution: "NEA via data.gov.sg, Singapore Open Data Licence" },
-  { id: "flights", label: "Flights", category: "air-traffic", enabledByDefault: false, source: "regional", styleLayers: ["flight-plane", "flight-label"], status: "available", phase: 5, attribution: "adsb.fi / adsb.lol" },
+  { id: "flights", label: "Flights", category: "air-traffic", enabledByDefault: false, source: "regional", styleLayers: ["flight-plane", "flight-label"], status: "available", phase: 5, attribution: "adsb.lol, ODbL 1.0" },
 ];
 
 export function layersInCategory(category: LayerCategoryId, registry = LAYER_REGISTRY) {

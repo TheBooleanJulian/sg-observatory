@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection } from "geojson";
-import { isobars, fieldAt, gridTime, type DengueResponse, type FiresResponse, type FlightsResponse, type ForecastGrid } from "@sg-observatory/shared";
+import { carryForward, isobars, fieldAt, gridTime, type DengueResponse, type FiresResponse, type FlightsResponse, type ForecastGrid } from "@sg-observatory/shared";
 
 const collection = (features: Feature[]): FeatureCollection => ({ type: "FeatureCollection", features });
 
@@ -23,11 +23,13 @@ export function altitudeLabel(ft: number | null, onGround: boolean): string {
   return ft >= 11_000 ? `FL${String(Math.round(ft / 100)).padStart(3, "0")}` : `${Math.round(ft / 100) * 100} ft`;
 }
 
-export function flightFeatures(res: FlightsResponse | undefined): FeatureCollection {
+/** Aircraft at `now`, carried forward along their track since the last answer. */
+export function flightFeatures(res: FlightsResponse | undefined, now: Date): FeatureCollection {
+  const elapsed = res ? (now.getTime() - Date.parse(res.fetchedAt)) / 1000 : 0;
   return collection(
-    (res?.aircraft ?? []).map((a) => ({
+    (res?.aircraft ?? []).map((a) => ({ a, at: carryForward(a, elapsed) })).map(({ a, at }) => ({
       type: "Feature",
-      geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+      geometry: { type: "Point", coordinates: [at.lon, at.lat] },
       properties: {
         id: a.hex,
         track: a.track ?? 0,

@@ -42,8 +42,18 @@ export interface Aircraft {
 
 export interface FlightsResponse {
   fetchedAt: string;
-  source: "adsb.fi" | "adsb.lol";
   aircraft: Aircraft[];
+}
+
+/** Beyond this a carried-forward position is a guess, so the aircraft stops there. */
+const MAX_CARRY_SECONDS = 90;
+
+/** Where the aircraft is `seconds` after the answer was fetched, if it keeps its reported speed and track. */
+export function carryForward(a: Aircraft, seconds: number): { lat: number; lon: number } {
+  if (a.onGround || a.speedKt === null || a.track === null) return { lat: a.lat, lon: a.lon };
+  const nm = (a.speedKt * Math.min(MAX_CARRY_SECONDS, Math.max(0, seconds) + a.ageSeconds)) / 3600;
+  const r = (a.track * Math.PI) / 180;
+  return { lat: a.lat + (nm / 60) * Math.cos(r), lon: a.lon + ((nm / 60) * Math.sin(r)) / Math.cos((a.lat * Math.PI) / 180) };
 }
 
 export interface DengueCluster {

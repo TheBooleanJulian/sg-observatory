@@ -140,7 +140,8 @@ function RegionalEntries() {
           })}
         >
           <p className={NOTE}>
-            Aircraft on the ground show from zoom 12. Data: <Link href="https://adsb.fi/">adsb.fi</Link>, <Link href="https://adsb.lol/">adsb.lol</Link> (ODbL)
+            Positions every 30 s, carried forward in between. Aircraft on the ground show from zoom 12. Data:{" "}
+            <Link href="https://adsb.lol/">adsb.lol</Link> (ODbL)
           </p>
         </Entry>
       )}

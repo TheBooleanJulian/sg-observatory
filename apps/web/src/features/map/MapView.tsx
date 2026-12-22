@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Map as MlMap, ScaleControl, type GeoJSONSource, type MapGeoJSONFeature, type RasterTileSource } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection } from "geojson";
-import { CAMERA_PRESETS, LAYER_REGISTRY, OVERVIEW, REGION_BOUNDS, dewPoints, zoomForWidth } from "@sg-observatory/shared";
+import { CAMERA_PRESETS, LAYER_REGISTRY, OVERVIEW, REGION_BOUNDS, carryForward, dewPoints, zoomForWidth } from "@sg-observatory/shared";
 import { useUi } from "../../stores/ui";
 import { useTheme } from "../../stores/theme";
 import { useFloods, useLatest, useLightning, useReplayTime } from "../../data/useView";
@@ -221,8 +221,21 @@ export function MapView() {
   const fires = dataOf(regional.fires);
   const radarTiles = radarAt(dataOf(regional.radar), replayAt ?? new Date())?.tiles ?? BLANK_TILE;
   useEffect(() => {
-    if (ready) put(DATA_SOURCE_IDS.flights, flightFeatures(replayAt ? undefined : flights));
-  }, [map, ready, flights, replayAt]);
+    if (!ready) return;
+    const shown = !replayAt && visibility.flights ? flights : undefined;
+    const draw = () => {
+      put(DATA_SOURCE_IDS.flights, flightFeatures(shown, new Date()));
+      const s = useUi.getState().selection;
+      const plane = s?.kind === "flight" ? shown?.aircraft.find((a) => a.hex === s.hex) : undefined;
+      if (!plane || !shown) return;
+      const at = carryForward(plane, (Date.now() - Date.parse(shown.fetchedAt)) / 1000);
+      put(DATA_SOURCE_IDS.selection, selectionFeature([at.lon, at.lat])); // the ring follows the aircraft
+    };
+    draw();
+    if (!shown) return;
+    const timer = window.setInterval(draw, 1000);
+    return () => window.clearInterval(timer);
+  }, [map, ready, flights, replayAt, visibility.flights, selection]);
   useEffect(() => {
     if (ready) put(DATA_SOURCE_IDS.pressure, pressureFeatures(grid, replayAt ?? new Date()));
   }, [map, ready, grid, replayAt, latest]); // `latest` changes every few minutes, which moves the live moment on
@@ -235,13 +248,13 @@ export function MapView() {
     if (map && ready) (map.getSource("radar") as RasterTileSource | undefined)?.setTiles([radarTiles]);
   }, [map, ready, radarTiles]);
 
-  // Ring around a selected station, strike or aircraft; the ring follows an aircraft.
+  // Ring around a selected station or strike. The flights effect above moves the one around an aircraft.
   useEffect(() => {
     if (!map || !ready) return;
-    const plane = selection?.kind === "flight" ? flights?.aircraft.find((a) => a.hex === selection.hex) : undefined;
-    const lngLat: [number, number] | null = plane ? [plane.lon, plane.lat] : selection && !["building", "dengue", "flight"].includes(selection.kind) ? selection.lngLat : null;
+    if (selection?.kind === "flight" && !replayAt && visibility.flights) return;
+    const lngLat = selection && !["building", "dengue", "flight"].includes(selection.kind) ? selection.lngLat : null;
     (map.getSource(DATA_SOURCE_IDS.selection) as GeoJSONSource | undefined)?.setData(selectionFeature(lngLat));
-  }, [map, ready, selection, flights]);
+  }, [map, ready, selection, replayAt, visibility.flights]);
 
   // Highlight the selected building when the tiles give it a stable id.
   useEffect(() => {

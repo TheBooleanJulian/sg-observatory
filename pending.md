@@ -13,7 +13,7 @@
 ## Decisions for Julian
 
 1. **PostGIS in the shared Supabase project.** Enabling the extension affects the whole shared database.
-2. **Commercial use.** RainViewer, Open-Meteo and adsb.fi are free for non-commercial use only. Decide on paid plans or
+2. **Commercial use.** RainViewer and Open-Meteo are free for non-commercial use only. Decide on paid plans or
    other sources before this site ever carries ads, subscriptions or client work.
 
 ## To put the Worker live (each step needs approval)
@@ -60,7 +60,9 @@ the cron handler skips ingestion and logs why.
 
 - [ ] Coastal water level: no open real-time source found.
 - [ ] Radar is soft when zoomed in: RainViewer's free tiles stop at zoom 7.
-- [ ] Flights move in steps every 10 seconds; there is no smoothing between positions.
+- [ ] **Flights need a free adsb.lol key.** Without it the layer says "Could not load" on the live site. Request an "adhoc"
+  key at [adsb.lol/request](https://www.adsb.lol/request), then
+  `npx wrangler secret put ADSB_LOL_API_KEY --config apps/worker/wrangler.jsonc`. The code already sends it.
 
 ## Known gaps in Phase 2
 
