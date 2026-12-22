@@ -5,7 +5,7 @@ import type {
   LayerSpecification,
   SymbolLayerSpecification,
 } from "maplibre-gl";
-import type { Freshness, LatestResponse, LightningResponse } from "@sg-observatory/shared";
+import { bandOf, type FloodMessage, type Freshness, type LatestResponse, type LightningResponse } from "@sg-observatory/shared";
 import { mapPalette, type MapPalette, type Theme } from "../../styles/palette";
 
 /**
@@ -27,6 +27,10 @@ export const DATA_SOURCE_IDS = {
   humidity: "obs-humidity",
   wind: "obs-wind",
   lightning: "obs-lightning",
+  wbgt: "obs-wbgt",
+  psi: "obs-psi",
+  pm25: "obs-pm25",
+  floods: "obs-floods",
   selection: "obs-selection",
 } as const;
 
@@ -141,6 +145,36 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
       paint: labelPaint,
     },
 
+    // Heat stress: coloured by advisory level, and the level is printed beside the value.
+    {
+      id: "obs-wbgt-circle", type: "circle", source: DATA_SOURCE_IDS.wbgt,
+      paint: {
+        "circle-radius": zr(10, 5, 15, 10),
+        "circle-color": ["match", ["get", "level"], 0, palette.ok, 1, palette.warn, palette.bad],
+        "circle-stroke-color": palette.ring,
+        "circle-stroke-width": 2,
+        "circle-opacity": ["get", "opacity"],
+        "circle-stroke-opacity": ["get", "opacity"],
+      },
+    },
+    {
+      id: "obs-wbgt-label", type: "symbol", source: DATA_SOURCE_IDS.wbgt,
+      layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.8], "text-optional": true },
+      paint: labelPaint,
+    },
+
+    // PSI and PM2.5 are regional values: text at the region's label anchor, with no dot that would look like a sensor.
+    {
+      id: "obs-psi-label", type: "symbol", source: DATA_SOURCE_IDS.psi,
+      layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 14, "text-anchor": "bottom", "text-offset": [0, -0.2], "text-allow-overlap": true },
+      paint: labelPaint,
+    },
+    {
+      id: "obs-pm25-label", type: "symbol", source: DATA_SOURCE_IDS.pm25,
+      layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 14, "text-anchor": "top", "text-offset": [0, 0.2], "text-allow-overlap": true },
+      paint: labelPaint,
+    },
+
     // Lightning: strikes from the last 30 minutes, fading with age. Includes strikes over Johor and Riau,
     // which the source reports too.
     {
@@ -161,10 +195,29 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
         "circle-opacity": ["get", "opacity"],
       },
     },
+
+    // Flood alerts, on top: the centre PUB gives, never an outline of flooded ground.
+    {
+      id: "obs-flood-halo", type: "circle", source: DATA_SOURCE_IDS.floods,
+      paint: { "circle-radius": zr(10, 16, 15, 30), "circle-color": palette.bad, "circle-opacity": 0.25 },
+    },
+    {
+      id: "obs-flood-point", type: "circle", source: DATA_SOURCE_IDS.floods,
+      paint: { "circle-radius": zr(10, 7, 15, 11), "circle-color": palette.bad, "circle-stroke-color": palette.ring, "circle-stroke-width": 2 },
+    },
+    {
+      id: "obs-flood-label", type: "symbol", source: DATA_SOURCE_IDS.floods,
+      layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 12, "text-anchor": "top", "text-offset": [0, 1.3], "text-max-width": 14, "text-allow-overlap": true },
+      paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.8 },
+    },
   ];
 }
 
 export const CLICKABLE_DATA_LAYERS = [
+  "obs-flood-point",
+  "obs-wbgt-circle",
+  "obs-psi-label",
+  "obs-pm25-label",
   "obs-temperature-circle",
   "obs-rainfall-circle",
   "obs-wind-arrow",
@@ -182,14 +235,16 @@ const fmt = (v: number, digits: number) => v.toFixed(digits);
 export function stationFeatures(res: LatestResponse | undefined, label: (v: number) => string): FeatureCollection {
   if (!res) return EMPTY;
   const features: Point[] = res.readings
-    .filter((r) => r.freshness !== "unavailable")
+    // National values have no position and are never drawn.
+    .filter((r) => r.freshness !== "unavailable" && r.lat !== null && r.lon !== null)
     .map((r) => ({
       type: "Feature",
-      geometry: { type: "Point", coordinates: [r.lon, r.lat] },
+      geometry: { type: "Point", coordinates: [r.lon!, r.lat!] },
       properties: {
         id: r.stationExternalId,
         name: r.stationName,
         value: r.value,
+        level: bandOf(res.metric, r.value)?.level ?? 0,
         label: label(r.value),
         observedAt: r.observedAt,
         freshness: r.freshness,
@@ -203,6 +258,9 @@ export const LABELS = {
   temperature: (v: number) => `${fmt(v, 1)}°`,
   rainfall: (v: number) => `${fmt(v, 1)} mm`,
   humidity: (v: number) => `${fmt(v, 0)}%`,
+  wbgt: (v: number) => `${fmt(v, 1)} ${bandOf("wbgt", v)?.label ?? ""}`,
+  psi: (v: number) => `PSI ${fmt(v, 0)}\n${bandOf("psi_24h", v)?.label ?? ""}`,
+  pm25: (v: number) => `PM2.5 ${fmt(v, 0)}\n${bandOf("pm25_1h", v)?.label ?? ""}`,
 };
 
 /** Joins speed and direction by station. A station with only one of them shows only that one. */
@@ -210,7 +268,7 @@ export function windFeatures(speed: LatestResponse | undefined, direction: Lates
   const byStation = new Map<string, Point>();
   const base = (r: LatestResponse["readings"][number]): Point => ({
     type: "Feature",
-    geometry: { type: "Point", coordinates: [r.lon, r.lat] },
+    geometry: { type: "Point", coordinates: [r.lon!, r.lat!] }, // stations always have a position
     properties: { id: r.stationExternalId, name: r.stationName, observedAt: r.observedAt, freshness: r.freshness, opacity: OPACITY[r.freshness] },
   });
   for (const r of speed?.readings ?? []) {
@@ -250,6 +308,18 @@ export function lightningFeatures(res: LightningResponse | undefined, now: Date)
       },
     };
   });
+  return { type: "FeatureCollection", features };
+}
+
+/** Alerts PUB gave no coordinates for are listed in the panel instead. */
+export function floodFeatures(alerts: FloodMessage[] | undefined): FeatureCollection {
+  const features: Point[] = (alerts ?? [])
+    .filter((a) => a.lat !== null && a.lon !== null)
+    .map((a) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [a.lon!, a.lat!] },
+      properties: { id: a.identifier, label: `Flood: ${a.area.replace(/, Singapore$/, "")}` },
+    }));
   return { type: "FeatureCollection", features };
 }
 

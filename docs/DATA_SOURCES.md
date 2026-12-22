@@ -33,18 +33,31 @@ Checked on **2026-12-21** by calling each endpoint, not only by reading docs. Re
 | PM2.5 | `/pm25` | ✅ | 5 regions | hourly (*documented*) | 15 min | Docs list a `national` key. Today's response has only 5 regions |
 | Lightning | `/weather?api=lightning` | ✅ | strike points | 2–3 min (*documented* 2.5–3 min) | 2 min | Strikes include Johor/Riau. `type` C = cloud-to-cloud, G = cloud-to-ground (to confirm) |
 | WBGT | `/weather?api=wbgt` | ✅ | 29 stations | 15 min (*documented*) | 15 min | Values and coordinates are **strings**. Carries `heatStress` category |
-| PUB flood alerts | `/weather/flood-alerts` | ✅ (empty) | alert points (expected) | records every 2 min | 2 min | **No alert fields seen yet.** See below |
+| PUB flood alerts | `/weather/flood-alerts` | ✅ (empty) | alert points (expected) | records every 2 min | 10 min (one response covers 50 min) | CAP 1.2 messages. See below |
 | 2-hour forecast | `/two-hr-forecast` | ✅ | 47 areas | every 30 min | 30 min | Forecast, never shown as observation. snake_case keys |
 | 24-hour forecast | `/twenty-four-hr-forecast` | ✅ | national + 5 regions × 4 periods | a few times a day | 60 min | Forecast |
 | Weather radar | `/weather-radar-images` | ❌ **404** | none | none | none | Not in the v2 API. See below |
 
+### When each source is polled
+
+Everything runs on the two existing crons; `SLOW` in `apps/worker/src/sources.ts` holds the minutes. Without a key the
+Worker pauses 1.5 s between calls and retries a 429 twice.
+
+| Source | Minutes past the hour |
+|---|---|
+| Temperature, rainfall, humidity, wind | every 5 |
+| Lightning | every 2 |
+| WBGT | :10, :25, :40, :55 |
+| UV | :15, :45 |
+| PSI, PM2.5 | :20, :50 (values appear about 15 min past the hour) |
+| Flood alerts | :04, :14, :24, … |
+
 ### Gaps found
 
-1. **Flood alerts have no published schema.** The docs omit it, and every record on the days sampled had
-   `readings: []`. The connector stores each non-empty `readings[]` item as raw JSON and validates only
-   the envelope. The first real alert becomes the fixture that tightens the Zod schema. Until then, the map
-   can show an alert only if it carries its own coordinates. Without them it goes in a list, never on the
-   map, and never with an invented polygon.
+1. **Flood alerts: solved 2026-12-23.** The docs give no schema, but the history for 2026-12-01 holds a real alert and
+   its cancellation, in CAP 1.2 form. Each has a circle (centre and radius). The map marks the centre only: the radius
+   is an alert area, not the extent of the flood. An alert without coordinates is listed, never mapped. An alert whose
+   cancellation we never see stops counting as active after 4 h.
 2. **Weather radar is not on data.gov.sg.** The PNG frames on weather.gov.sg answer
    (`/files/rainarea/50km/v2/dpsri_70km_<YYYYMMDDHHmm>0000dBR.dpsri.png`, HTTP 200), but they are **not** under
    the Singapore Open Data Licence. Their geographic bounds are not published either. This needs a decision
@@ -59,7 +72,7 @@ Checked on **2026-12-21** by calling each endpoint, not only by reading docs. Re
 |---|---|---|---|---|
 | NASA FIRMS area API `firms.modaps.eosdis.nasa.gov/api/area/csv/{MAP_KEY}/{source}/{bbox}/{days}` | Regional fire hotspots (VIIRS/MODIS) | Free MAP_KEY, server-side only. 5,000 calls per 10 min | NASA open data, attribution requested | Phase 5. Not yet called |
 | data.gov.sg: Dengue clusters (NEA) | Environmental health | Dataset download (GeoJSON) | SODL | Phase 5. Not yet called |
-| data.gov.sg: Flood-prone areas (PUB) | Reference layer | Datastore search | SODL | Phase 3. Geometry to be checked |
+| data.gov.sg: Flood-prone areas (PUB) | Reference layer | Datastore search | SODL | **Not usable as a layer** (checked 2026-12-23): yearly hectare totals only. The list of places is a PDF on pub.gov.sg, outside the open licence, with no geometry |
 | data.gov.sg: HDB Property Information | Building height enrichment (`max_floor_lvl` per block, `blk_no` + `street`, no geometry) | Datastore search, checked | SODL | Map-data plan, step 3 |
 | URA Master Plan 2019 planning areas and land use | Authoritative boundaries and land use | data.gov.sg GeoJSON | SODL | Map-data plan |
 | PUB water-level sensors | Drain and canal levels (not coastal) | data.gov.sg | SODL | Possible Phase 5 stand-in |

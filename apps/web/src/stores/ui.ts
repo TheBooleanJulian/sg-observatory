@@ -18,6 +18,20 @@ export interface SelectedStation {
   lngLat: [number, number];
 }
 
+/** One of the five air quality regions. The point is a label anchor. */
+export interface SelectedRegion {
+  kind: "region";
+  stationExternalId: string;
+  name: string;
+  lngLat: [number, number];
+}
+
+export interface SelectedFlood {
+  kind: "flood";
+  identifier: string;
+  lngLat: [number, number] | null;
+}
+
 export interface SelectedStrike {
   kind: "strike";
   observedAt: string;
@@ -26,8 +40,7 @@ export interface SelectedStrike {
   lngLat: [number, number];
 }
 
-/** Phase 3+ adds hazard events to this union. */
-export type Selection = SelectedBuilding | SelectedStation | SelectedStrike | null;
+export type Selection = SelectedBuilding | SelectedStation | SelectedRegion | SelectedFlood | SelectedStrike | null;
 
 export type TileHealth = "loading" | "ok" | "degraded";
 

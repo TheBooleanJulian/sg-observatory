@@ -29,7 +29,8 @@ export const LAYER_CATEGORIES: LayerCategory[] = [
   { id: "environmental-health", label: "Environmental health" },
 ];
 
-export type LayerStatus = "available" | "pending";
+/** "panel" layers are single national values: real data, shown in the panels, never drawn on the map. */
+export type LayerStatus = "available" | "pending" | "panel";
 
 export interface MapLayerDefinition {
   id: string;
@@ -45,6 +46,8 @@ export interface MapLayerDefinition {
   status: LayerStatus;
   /** For pending layers: the development phase that delivers the connector. */
   phase?: number;
+  /** For pending layers: what stands in the way, when it is not just time. */
+  note?: string;
   /** Where the data comes from, shown in the UI. */
   attribution: string;
 }
@@ -67,14 +70,14 @@ export const LAYER_REGISTRY: MapLayerDefinition[] = [
   { id: "humidity", label: "Relative humidity", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-humidity-label"], status: "available", phase: 2, attribution: DATAGOV },
   { id: "wind", label: "Wind speed and direction", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-wind-arrow", "obs-wind-label"], status: "available", phase: 2, attribution: DATAGOV },
   { id: "lightning", label: "Lightning (last 30 min)", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-lightning-halo", "obs-lightning-point"], status: "available", phase: 2, attribution: DATAGOV },
-  { id: "radar", label: "Rain radar", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 4, attribution: "Source and licence to be confirmed (docs/DATA_SOURCES.md)" },
-  { id: "flood-alerts", label: "PUB flood alerts", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: DATAGOV },
-  { id: "flood-prone", label: "Flood-prone areas", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: "PUB via data.gov.sg" },
+  { id: "radar", label: "Rain radar", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 4, note: "No openly licensed source", attribution: "Source and licence to be confirmed (docs/DATA_SOURCES.md)" },
+  { id: "flood-alerts", label: "PUB flood alerts", category: "water-flooding", enabledByDefault: true, source: "api", styleLayers: ["obs-flood-halo", "obs-flood-point", "obs-flood-label"], status: "available", phase: 3, attribution: DATAGOV },
+  { id: "flood-prone", label: "Flood-prone areas", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, note: "PUB publishes yearly totals only, no locations", attribution: "PUB via data.gov.sg" },
   { id: "coastal", label: "Coastal water level", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "Provider to be confirmed" },
-  { id: "wbgt", label: "Heat stress (WBGT)", category: "heat-solar", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: DATAGOV },
-  { id: "uv", label: "UV index", category: "heat-solar", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: DATAGOV },
-  { id: "psi", label: "PSI", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: DATAGOV },
-  { id: "pm25", label: "PM2.5", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: DATAGOV },
+  { id: "wbgt", label: "Heat stress (WBGT)", category: "heat-solar", enabledByDefault: false, source: "api", styleLayers: ["obs-wbgt-circle", "obs-wbgt-label"], status: "available", phase: 3, attribution: DATAGOV },
+  { id: "uv", label: "UV index", category: "heat-solar", enabledByDefault: false, source: "api", styleLayers: [], status: "panel", phase: 3, attribution: DATAGOV },
+  { id: "psi", label: "PSI (24-hour)", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: ["obs-psi-label"], status: "available", phase: 3, attribution: DATAGOV },
+  { id: "pm25", label: "PM2.5 (1-hour)", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: ["obs-pm25-label"], status: "available", phase: 3, attribution: DATAGOV },
   { id: "fire-hotspots", label: "Regional fire hotspots", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "NASA FIRMS" },
   { id: "dengue", label: "Dengue clusters", category: "environmental-health", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "NEA via data.gov.sg" },
 ];

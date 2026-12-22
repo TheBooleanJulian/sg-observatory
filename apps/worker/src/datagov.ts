@@ -27,8 +27,8 @@ export interface DatagovOptions {
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
- * GET one real-time endpoint. Retries once on 429 (after Retry-After, at most 10 s: the limit is counted per
- * 10 s) and once on 5xx or a network error. Throws SourceError when the envelope's code is not 0.
+ * GET one real-time endpoint. Retries twice on 429 (after Retry-After, at most 10 s: the limit is counted per
+ * 10 s, and other Workers share our IP) and once on 5xx or a network error. Throws SourceError when the envelope's code is not 0.
  */
 export async function fetchDatagov(path: string, opts: DatagovOptions = {}): Promise<FetchResult> {
   const fetchImpl = opts.fetchImpl ?? fetch;
@@ -37,7 +37,7 @@ export async function fetchDatagov(path: string, opts: DatagovOptions = {}): Pro
   if (opts.apiKey) headers["x-api-key"] = opts.apiKey;
 
   let lastError: SourceError | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < (lastError?.httpStatus === 429 ? 3 : 2); attempt++) {
     let res: Response;
     try {
       res = await fetchImpl(DATAGOV_BASE + path, {

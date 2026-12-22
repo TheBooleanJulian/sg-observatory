@@ -28,6 +28,13 @@ describe("fetchDatagov", () => {
     expect(waits).toEqual([10_000]);
   });
 
+  it("gives a 429 two more tries", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => (calls++, json({}, 429))) as typeof fetch;
+    await expect(fetchDatagov("/rainfall", { fetchImpl, sleep: noSleep })).rejects.toMatchObject({ httpStatus: 429 });
+    expect(calls).toBe(3);
+  });
+
   it("gives up after a second failure", async () => {
     const fetchImpl = (async () => json({}, 503)) as typeof fetch;
     await expect(fetchDatagov("/rainfall", { fetchImpl, sleep: noSleep })).rejects.toMatchObject({ httpStatus: 503 });

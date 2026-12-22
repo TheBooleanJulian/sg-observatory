@@ -1,7 +1,7 @@
-import { LAYER_CATEGORIES, layersInCategory, type MapLayerDefinition } from "@sg-observatory/shared";
+import { LAYER_CATEGORIES, METRICS, bandOf, layersInCategory, type MapLayerDefinition } from "@sg-observatory/shared";
 import { useUi } from "../stores/ui";
-import { useData } from "../stores/data";
-import { sgt } from "../data/format";
+import { useFloods, useLatest, useLightning } from "../data/useView";
+import { LEVEL_TEXT, formatValue, sgt } from "../data/format";
 
 /** Which /api/v1 metric feeds a data layer, for the status line under its name. */
 const LAYER_METRIC = {
@@ -9,21 +9,50 @@ const LAYER_METRIC = {
   rainfall: "rainfall_5min",
   humidity: "relative_humidity",
   wind: "wind_speed",
+  wbgt: "wbgt",
+  uv: "uv_index",
+  psi: "psi_24h",
+  pm25: "pm25_1h",
 } as const;
 
 function DataStatus({ layerId }: { layerId: string }) {
   const metric = LAYER_METRIC[layerId as keyof typeof LAYER_METRIC];
-  const state = useData((s) => (metric ? s.latest[metric] : s.lightning));
+  const latest = useLatest();
+  const lightning = useLightning();
+  const floods = useFloods();
+  const state = metric ? latest[metric] : layerId === "flood-alerts" ? floods : lightning;
   if (state.status === "unavailable") return <span className="block text-[11px] text-muted">No data yet</span>;
   if (state.status === "error" && !state.data) return <span className="block text-[11px] text-bad">Could not load</span>;
   const d = "data" in state ? state.data : undefined;
   if (!d) return null;
+  if (Array.isArray(d)) return <span className={`block text-[11px] ${d.length > 0 ? "text-bad" : "text-muted"}`}>{d.length > 0 ? `${d.length} active` : "None active"}</span>;
   if ("strikes" in d) return <span className="tabular block text-[11px] text-muted">{d.strikes.length} strikes</span>;
   const live = d.readings.filter((r) => r.freshness !== "unavailable").length;
   return (
     <span className="tabular block text-[11px] text-muted">
-      {live > 0 ? `${live} stations · ${sgt(d.observedAt)}` : "No recent readings"}
+      {live > 0 ? `${METRICS[d.metric].scope === "national" ? "National" : `${live} ${METRICS[d.metric].scope}s`} · ${sgt(d.observedAt)}` : "No recent readings"}
     </span>
+  );
+}
+
+/** A single national value: shown here and in the overview, never on the map. */
+function PanelValueRow({ layer }: { layer: MapLayerDefinition }) {
+  const metric = LAYER_METRIC[layer.id as keyof typeof LAYER_METRIC];
+  const state = useLatest()[metric];
+  const r = "data" in state ? state.data?.readings.find((x) => x.freshness !== "unavailable") : undefined;
+  const band = r && bandOf(metric, r.value);
+  return (
+    <li className="flex items-center justify-between gap-3 px-2 py-1.5 text-[13px]" title={layer.attribution}>
+      <span>
+        {layer.label}
+        <DataStatus layerId={layer.id} />
+      </span>
+      {r && band && (
+        <span className="text-right">
+          <span className="tabular">{formatValue(metric, r.value)}</span> <span className={LEVEL_TEXT[band.level]}>{band.label}</span>
+        </span>
+      )}
+    </li>
   );
 }
 
@@ -36,11 +65,11 @@ function LayerRow({ layer }: { layer: MapLayerDefinition }) {
     <li>
       <label
         className={`relative flex items-center justify-between gap-3 rounded px-2 py-1.5 text-[13px] ${pending ? "cursor-not-allowed text-muted" : "cursor-pointer hover:bg-raised"}`}
-        title={pending ? `Connector arrives in phase ${layer.phase}. Nothing is shown until real data is available.` : layer.attribution}
+        title={pending ? "Nothing is shown until real data is available." : layer.attribution}
       >
         <span className="min-w-0">
           <span className="block truncate">{layer.label}</span>
-          {pending && <span className="block text-[11px]">Not connected yet · phase {layer.phase}</span>}
+          {pending && <span className="block text-[11px]">{layer.note ?? `Not connected yet · phase ${layer.phase}`}</span>}
           {!pending && layer.source === "api" && <DataStatus layerId={layer.id} />}
         </span>
         <input
@@ -83,9 +112,7 @@ export function LayerPanel() {
               )}
             </div>
             <ul>
-              {layers.map((layer) => (
-                <LayerRow key={layer.id} layer={layer} />
-              ))}
+              {layers.map((layer) => (layer.status === "panel" ? <PanelValueRow key={layer.id} layer={layer} /> : <LayerRow key={layer.id} layer={layer} />))}
             </ul>
           </section>
         );

@@ -1,5 +1,6 @@
 import type { MetricId } from "@sg-observatory/shared";
 import { useData, LIGHTNING_WINDOW_MINUTES, type LoadState } from "../../stores/data";
+import { useFloods, useLatest, useLightning, useReplayTime } from "../../data/useView";
 import { useUi } from "../../stores/ui";
 import { useTheme } from "../../stores/theme";
 import { FRESHNESS, sgt } from "../../data/format";
@@ -51,11 +52,13 @@ function Entry({ title, children, state, status }: { title: string; children?: R
 
 /** Lightning has no "latest reading": zero strikes is a normal answer. Say when the source was last checked. */
 function LightningStatus() {
-  const lightning = useData((s) => s.lightning);
+  const lightning = useLightning();
+  const replaying = useReplayTime() !== null;
   const sources = useData((s) => s.sources);
   if (lightning.status === "unavailable") return <p className="text-[10px] text-muted">No data: {lightning.message}</p>;
   if (lightning.status === "error" && !lightning.data) return <p className="text-[10px] text-bad">Could not load: {lightning.message}</p>;
   if (!("data" in lightning) || !lightning.data) return <p className="text-[10px] text-muted">Loading…</p>;
+  if (replaying) return <p className="tabular text-[10px] text-muted">{lightning.data.strikes.length} strikes</p>;
   const src = "data" in sources ? sources.data?.sources.find((x) => x.id === "datagov.lightning") : undefined;
   const f = FRESHNESS[src?.freshness ?? "unavailable"];
   return (
@@ -69,7 +72,9 @@ function LightningStatus() {
 export function MapLegend() {
   const visibility = useUi((s) => s.visibility);
   const theme = useTheme((s) => s.theme);
-  const latest = useData((s) => s.latest);
+  const latest = useLatest();
+  const floods = useFloods();
+  const activeFloods = "data" in floods ? floods.data?.length : undefined;
   const m = (id: MetricId) => latest[id];
 
   const entries = [
@@ -100,6 +105,30 @@ export function MapLegend() {
         </p>
       </Entry>
     ),
+    visibility.wbgt && (
+      <Entry key="b" title="Heat stress (WBGT, °C)" state={m("wbgt")}>
+        <ul className="space-y-0.5 text-[10px] text-muted">
+          {([["bg-ok", "Low, below 31"], ["bg-warn", "Moderate, 31 to 32.9"], ["bg-bad", "High, 33 and above"]] as const).map(([dot, text]) => (
+            <li key={text} className="flex items-center gap-1">
+              <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden /> {text}
+            </li>
+          ))}
+        </ul>
+      </Entry>
+    ),
+    visibility.psi && (
+      <Entry key="p" title="PSI (24-hour), by region" state={m("psi_24h")}>
+        <p className="text-[10px] text-muted">Text marks the region, not a sensor.</p>
+      </Entry>
+    ),
+    visibility.pm25 && <Entry key="q" title="PM2.5 (1-hour, µg/m³), by region" state={m("pm25_1h")} />,
+    visibility["flood-alerts"] && Boolean(activeFloods) && (
+      <Entry key="f" title="Flood alerts" status={<p className="text-[10px] text-muted">{activeFloods} active, from PUB</p>}>
+        <p className="flex items-center gap-1 text-[10px] text-muted">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-bad" aria-hidden /> alert location, not the flooded area
+        </p>
+      </Entry>
+    ),
   ].filter(Boolean);
 
   if (entries.length === 0) return null;
@@ -109,7 +138,7 @@ export function MapLegend() {
       className="absolute bottom-8 right-3 z-10 hidden max-h-[45%] w-52 overflow-y-auto rounded-md border border-line bg-surface/95 p-2.5  sm:block"
     >
       <ul className="divide-y divide-line">{entries}</ul>
-      <p className="mt-1.5 text-[10px] leading-snug text-muted">data.gov.sg (NEA), Singapore Open Data Licence</p>
+      <p className="mt-1.5 text-[10px] leading-snug text-muted">data.gov.sg (NEA, PUB), Singapore Open Data Licence</p>
     </aside>
   );
 }

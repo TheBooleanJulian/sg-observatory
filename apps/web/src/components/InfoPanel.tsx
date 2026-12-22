@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { METRICS, type LatestReading, type MetricId } from "@sg-observatory/shared";
-import { useUi, type SelectedBuilding, type SelectedStation, type SelectedStrike } from "../stores/ui";
+import { METRICS, bandOf, type FloodMessage, type LatestReading, type MetricId } from "@sg-observatory/shared";
+import { useUi, type SelectedBuilding, type SelectedFlood, type SelectedRegion, type SelectedStation, type SelectedStrike } from "../stores/ui";
 import { useData, LIGHTNING_WINDOW_MINUTES } from "../stores/data";
-import { FRESHNESS, ago, sgt } from "../data/format";
+import { useFloods, useLatest, useLightning, useReplayTime } from "../data/useView";
+import { FRESHNESS, LEVEL_TEXT, ago, formatValue, sgt } from "../data/format";
+import { HistoryChart } from "./HistoryChart";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -65,49 +67,122 @@ function Heading({ kicker, title, onClear }: { kicker: string; title: string; on
   );
 }
 
-const STATION_METRICS: MetricId[] = ["air_temperature", "relative_humidity", "wind_speed", "wind_direction", "rainfall_5min"];
+const STATION_METRICS: MetricId[] = ["air_temperature", "relative_humidity", "wind_speed", "wind_direction", "rainfall_5min", "wbgt"];
+const REGION_METRICS: MetricId[] = ["psi_24h", "pm25_1h"];
 
-function formatValue(metric: MetricId, v: number): string {
-  if (metric === "wind_direction") return `${Math.round(v)}° (from)`;
-  const digits = metric === "relative_humidity" ? 0 : 1;
-  return `${v.toFixed(digits)} ${METRICS[metric].unit}`;
+/** The advisory band as a word in its status colour. */
+function BandLabel({ metric, value }: { metric: MetricId; value: number }) {
+  const band = bandOf(metric, value);
+  return band ? <span className={LEVEL_TEXT[band.level]}>{band.label}</span> : null;
 }
 
-function StationDetails({ st }: { st: SelectedStation }) {
+/** A weather station or an air quality region: what it reports now, and its stored history. */
+function PlaceDetails({ place }: { place: SelectedStation | SelectedRegion }) {
   const select = useUi((s) => s.select);
-  const latest = useData((s) => s.latest);
-  const rows = STATION_METRICS.map((m) => {
-    const st8 = latest[m];
-    const r = "data" in st8 ? st8.data?.readings.find((x) => x.stationExternalId === st.stationExternalId) : undefined;
+  const latest = useLatest();
+  const region = place.kind === "region";
+  const [picked, setPicked] = useState<MetricId | null>(null);
+  const rows = (region ? REGION_METRICS : STATION_METRICS).map((m) => {
+    const state = latest[m];
+    const r = "data" in state ? state.data?.readings.find((x) => x.stationExternalId === place.stationExternalId) : undefined;
     return { m, r };
   });
+  const reported = rows.filter((x) => x.r);
+  const missing = rows.filter((x) => !x.r).map((x) => METRICS[x.m].label.toLowerCase().replace("wbgt", "WBGT").replace("psi", "PSI").replace("pm2.5", "PM2.5"));
+  // Direction is circular, so a line through it would mislead; it stays a number.
+  const chartable: MetricId[] = reported.map((x) => x.m).filter((m) => m !== "wind_direction");
+  const metric = picked && chartable.includes(picked) ? picked : chartable[0];
   return (
     <section className="p-4">
-      <Heading kicker={`Weather station ${st.stationExternalId}`} title={st.name} onClear={() => select(null)} />
+      <Heading kicker={region ? "Air quality region" : `Weather station ${place.stationExternalId}`} title={place.name} onClear={() => select(null)} />
       <dl className="mt-3 divide-y divide-line">
-        {rows.map(({ m, r }) => (
+        {reported.map(({ m, r }) => (
           <Row key={m} label={METRICS[m].label}>
-            {r ? (
-              <span>
-                {formatValue(m, r.value)}
-                <span className="block text-[11px] text-muted">
-                  {sgt(r.observedAt)} · <Freshness f={r.freshness} />
-                </span>
-              </span>
-            ) : (
-              <span className="text-muted">Not reported</span>
-            )}
+            {formatValue(m, r!.value)} <BandLabel metric={m} value={r!.value} />
+            <span className="block text-[11px] text-muted">
+              {sgt(r!.observedAt)} · <Freshness f={r!.freshness} />
+            </span>
           </Row>
         ))}
-        <Row label="Location">
-          {st.lngLat[1].toFixed(4)}°N, {st.lngLat[0].toFixed(4)}°E
+        {!region && (
+          <Row label="Location">
+            {place.lngLat[1].toFixed(4)}°N, {place.lngLat[0].toFixed(4)}°E
+          </Row>
+        )}
+      </dl>
+      {missing.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-muted">No reading in the last 24 h: {missing.join(", ")}.</p>}
+
+      {metric && (
+        <div className="mt-4 border-t border-line pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="label text-muted">History</h3>
+            <select className="control h-8 min-w-0 px-2 text-xs" value={metric} onChange={(e) => setPicked(e.target.value as MetricId)} aria-label="Quantity to chart">
+              {chartable.map((m) => (
+                <option key={m} value={m}>
+                  {METRICS[m].label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <HistoryChart seriesId={place.stationExternalId} metric={metric} />
+        </div>
+      )}
+
+      <p className="mt-3 text-[11px] leading-relaxed text-muted">
+        {region
+          ? "NEA reports one value for the whole region; the label marks the region, not a sensor. Bands are NEA's."
+          : "Observed values from NEA's station network. Not every station measures every quantity. Wind speed is converted from knots."}{" "}
+        data.gov.sg, Singapore Open Data Licence.
+      </p>
+    </section>
+  );
+}
+
+function FloodDetails({ sel }: { sel: SelectedFlood }) {
+  const select = useUi((s) => s.select);
+  const floods = useFloods();
+  const at = useReplayTime() ?? undefined;
+  const a = "data" in floods ? floods.data?.find((x) => x.identifier === sel.identifier) : undefined;
+  if (!a) {
+    return (
+      <section className="p-4">
+        <Heading kicker="Flood alert" title="No longer active" onClear={() => select(null)} />
+      </section>
+    );
+  }
+  return (
+    <section className="p-4">
+      <Heading kicker={a.headline || "Flood alert"} title={a.area.replace(/, Singapore$/, "")} onClear={() => select(null)} />
+      <p className="mt-3 text-[13px] leading-relaxed">{a.description}</p>
+      {a.instruction && <p className="mt-2 text-[13px] leading-relaxed text-bad">{a.instruction}</p>}
+      <dl className="mt-3 divide-y divide-line">
+        <Row label="Issued">
+          {sgt(a.observedAt, at)} ({ago(a.observedAt, at)})
         </Row>
+        <Row label="Severity">{a.severity || "Not stated"}</Row>
       </dl>
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
-        Observed values from NEA's station network via data.gov.sg (Singapore Open Data Licence). Not every station
-        measures every quantity; "Not reported" means no reading in the last 24 h, not zero. Wind speed is converted
-        from knots.
+        PUB via data.gov.sg. The marker is the point PUB gives, not the extent of the flood. For decisions, check PUB's own channels.
       </p>
+    </section>
+  );
+}
+
+function FloodList({ alerts }: { alerts: FloodMessage[] }) {
+  const select = useUi((s) => s.select);
+  return (
+    <section className="border-b border-line p-4" role="alert">
+      <p className="label text-bad">! Active flood alerts</p>
+      <ul className="mt-2 space-y-2">
+        {alerts.map((a) => (
+          <li key={a.identifier}>
+            <button className="w-full text-left text-[13px] hover:text-accent" onClick={() => select({ kind: "flood", identifier: a.identifier, lngLat: a.lat !== null && a.lon !== null ? [a.lon, a.lat] : null })}>
+              {a.area.replace(/, Singapore$/, "") || a.description}
+              <span className="tabular block text-[11px] text-muted">Issued {sgt(a.observedAt)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -139,19 +214,19 @@ function range(readings: LatestReading[] | undefined, digits: number, unit: stri
 
 function StationTable() {
   const [metric, setMetric] = useState<MetricId>("air_temperature");
-  const state = useData((s) => s.latest[metric]);
+  const state = useLatest()[metric];
   const select = useUi((s) => s.select);
   const readings = "data" in state && state.data ? [...state.data.readings].sort((a, b) => a.stationName.localeCompare(b.stationName)) : [];
   return (
     <details className="border-t border-line p-4">
-      <summary className="cursor-pointer label text-muted">Station readings (table)</summary>
+      <summary className="cursor-pointer label text-muted">Readings (table)</summary>
       <select
         className="mt-2 w-full control h-8 px-2 text-xs"
         value={metric}
         onChange={(e) => setMetric(e.target.value as MetricId)}
         aria-label="Quantity"
       >
-        {STATION_METRICS.map((m) => (
+        {[...STATION_METRICS, ...REGION_METRICS].map((m) => (
           <option key={m} value={m}>
             {METRICS[m].label}
           </option>
@@ -163,7 +238,7 @@ function StationTable() {
         <table className="tabular mt-2 w-full text-[12px]">
           <thead>
             <tr className="text-left text-[11px] text-muted">
-              <th className="py-1 font-normal">Station</th>
+              <th className="py-1 font-normal">Place</th>
               <th className="py-1 text-right font-normal">Value</th>
               <th className="py-1 text-right font-normal">Time</th>
             </tr>
@@ -174,7 +249,7 @@ function StationTable() {
                 <td className="py-1">
                   <button
                     className="text-left hover:text-accent hover:underline"
-                    onClick={() => select({ kind: "station", stationExternalId: r.stationExternalId, name: r.stationName, lngLat: [r.lon, r.lat] })}
+                    onClick={() => r.lat !== null && r.lon !== null && select({ kind: METRICS[metric].scope === "region" ? "region" : "station", stationExternalId: r.stationExternalId, name: r.stationName, lngLat: [r.lon, r.lat] })}
                   >
                     {r.stationName}
                   </button>
@@ -192,12 +267,26 @@ function StationTable() {
   );
 }
 
-const LATER = ["WBGT", "UV index", "PSI", "PM2.5", "Active flood alerts"];
+/** The range across places plus the band of the highest value, since that is the one that matters to someone there. */
+function BandedRange({ metric, readings }: { metric: MetricId; readings: LatestReading[] | undefined }) {
+  const vals = (readings ?? []).filter((r) => r.freshness !== "unavailable").map((r) => r.value);
+  if (vals.length === 0) return <span className="text-muted">Unavailable</span>;
+  const [lo, hi] = [Math.min(...vals), Math.max(...vals)];
+  const text = lo === hi ? formatValue(metric, hi) : `${lo.toFixed(METRICS[metric].digits)}–${formatValue(metric, hi)}`;
+  return (
+    <>
+      {text} <BandLabel metric={metric} value={hi} />
+    </>
+  );
+}
 
 function NationalSummary() {
   const tileHealth = useUi((s) => s.tileHealth);
-  const latest = useData((s) => s.latest);
-  const lightning = useData((s) => s.lightning);
+  const latest = useLatest();
+  const lightning = useLightning();
+  const floods = useFloods();
+  const alerts = "data" in floods ? floods.data : undefined;
+  const replayAt = useReplayTime();
   const sources = useData((s) => s.sources);
   const r = (m: MetricId) => ("data" in latest[m] ? latest[m].data?.readings : undefined);
 
@@ -209,8 +298,9 @@ function NationalSummary() {
 
   return (
     <>
+      {alerts && alerts.length > 0 && <FloodList alerts={alerts} />}
       <section className="p-4">
-        <p className="label text-muted">National overview</p>
+        <p className="label text-muted">{replayAt ? "National overview, replayed" : "National overview"}</p>
         <dl className="mt-2 divide-y divide-line">
           <Row label="Temperature (station range)">{range(r("air_temperature"), 1, "°C") ?? unavailable}</Row>
           <Row label="Humidity (station range)">{range(r("relative_humidity"), 0, "%") ?? unavailable}</Row>
@@ -219,14 +309,15 @@ function NationalSummary() {
           </Row>
           <Row label="Wind (station range)">{range(r("wind_speed"), 1, "m/s") ?? unavailable}</Row>
           <Row label={`Lightning, last ${LIGHTNING_WINDOW_MINUTES} min`}>{strikes === undefined ? unavailable : `${strikes} strikes`}</Row>
-          {LATER.map((m) => (
-            <Row key={m} label={m}>
-              <span className="text-muted">Unavailable · phase 3</span>
-            </Row>
-          ))}
+          <Row label="Heat stress (WBGT)"><BandedRange metric="wbgt" readings={r("wbgt")} /></Row>
+          <Row label="UV index"><BandedRange metric="uv_index" readings={r("uv_index")} /></Row>
+          <Row label="PSI, 24-hour"><BandedRange metric="psi_24h" readings={r("psi_24h")} /></Row>
+          <Row label="PM2.5, 1-hour"><BandedRange metric="pm25_1h" readings={r("pm25_1h")} /></Row>
+          <Row label="Active flood alerts">{alerts === undefined ? unavailable : alerts.length === 0 ? "None" : <span className="text-bad">{alerts.length}</span>}</Row>
         </dl>
         <p className="mt-2 text-[11px] leading-relaxed text-muted">
-          Ranges span the stations that reported in the last 24 h. Nothing here is estimated or filled with zeros.
+          Ranges span the places that reported in the 24 h before {replayAt ? "the replayed moment" : "now"}; bands describe
+          the highest value. UV is published 07:00 to 19:00. Nothing is estimated or filled with zeros.
         </p>
       </section>
 
@@ -263,7 +354,7 @@ function NationalSummary() {
       <StationTable />
 
       <section className="border-t border-line p-4 text-[12px] text-muted">
-        Click a station or a building to inspect it. Drag with the right mouse button, or use the pitch and bearing
+        Select a station, region or building to inspect it. Drag with the right mouse button, or use the pitch and bearing
         controls, to tilt and rotate the city.
       </section>
     </>
@@ -273,7 +364,9 @@ function NationalSummary() {
 export function InfoPanel() {
   const selection = useUi((s) => s.selection);
   if (selection?.kind === "building") return <BuildingDetails b={selection} />;
-  if (selection?.kind === "station") return <StationDetails st={selection} />;
+  if (selection?.kind === "station") return <PlaceDetails key={selection.stationExternalId} place={selection} />;
+  if (selection?.kind === "region") return <PlaceDetails key={selection.stationExternalId} place={selection} />;
+  if (selection?.kind === "flood") return <FloodDetails sel={selection} />;
   if (selection?.kind === "strike") return <StrikeDetails s={selection} />;
   return <NationalSummary />;
 }

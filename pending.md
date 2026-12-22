@@ -7,7 +7,9 @@
 - 2026-12-21: the repository is public.
 - 2026-12-22: retention is 72 hours for observations, strikes and run records. No long-term aggregates.
 
-## Decisions for Julian (block Phase 2)
+- 2026-12-23: the interface follows the Julian Unified UI, replacing the spec's light/teal/Inter look.
+
+## Decisions for Julian
 
 1. **PostGIS in the shared Supabase project.** Enabling the extension affects the whole shared database.
 2. **Rain radar source.** data.gov.sg has none. The weather.gov.sg PNGs are not openly licensed. Options:
@@ -47,7 +49,15 @@ the cron handler skips ingestion and logs why.
 - [x] Create the GitHub repository and push `dev` and the feature branch.
 - [x] Create `main` on GitHub (pushed by hand 2026-12-22).
 
-## Known gaps in Phase 2 so far
+## Phases 3 and 4: what is left
+
+- [ ] Flood-prone areas: PUB's open dataset has yearly totals only. A layer needs the places from PUB's PDF geocoded
+  by hand, with PUB's permission to reuse the list.
+- [ ] Rain radar: still blocked on the source decision above.
+- [ ] Replay shows only what was stored, so gaps from HTTP 429 show as stale or missing readings. The API key fixes that.
+- [ ] CAP "Update" flood messages are handled but have never been seen.
+
+## Known gaps in Phase 2
 
 - The live stream only says "these sources changed"; browsers then re-fetch (5 small requests per update). Fine for
   low traffic; an edge cache in front of `/api/v1/observations/latest` is the next step if traffic grows.

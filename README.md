@@ -1,14 +1,26 @@
 # SG Observatory
 
-**Singapore Environmental Intelligence.** An interactive 2.5D digital twin of Singapore that will show live
-environmental conditions, natural hazards and history directly on the map.
+**Singapore Environmental Intelligence.** An interactive 2.5D digital twin of Singapore that shows live
+environmental conditions, natural hazards and recent history directly on the map.
 
-**Status:** Phase 2 of 6 built, **not deployed yet** (go-live steps in [`pending.md`](pending.md)). A light-theme
-2.5D map of Singapore with extruded buildings, camera controls, a layer registry and responsive panels, plus live
-weather from data.gov.sg: air temperature, rainfall, humidity, wind and lightning, drawn per station with the
-observation time and freshness. One Cloudflare Worker (Hono) ingests every 2–5 minutes into Postgres, keeps 72 hours,
-serves `/api/v1`, and pushes "data changed" events to open browsers over Server-Sent Events (a Durable Object).
-WBGT, UV, air quality and flood alerts arrive in phase 3 and are shown as unavailable until then.
+Live at [sg-observatory.thebooleanjulian.dev](https://sg-observatory.thebooleanjulian.dev).
+
+**Status:** Phases 0 to 4 of 6 built.
+
+- **Map:** 2.5D Singapore with extruded buildings, camera controls, a layer registry and responsive panels, in the
+  Julian Unified UI (dark and light).
+- **Live data** from data.gov.sg: air temperature, rainfall, humidity, wind, lightning, heat stress (WBGT), UV index,
+  PSI, PM2.5 and PUB flood alerts, each with its observation time and freshness.
+- **Replay:** play or scrub the last 1, 6, 24 or 72 hours of stored readings, and chart any station or region.
+- **Backend:** one Cloudflare Worker (Hono) polls the sources into Postgres, keeps 72 hours, serves `/api/v1`, and
+  tells open browsers what changed over Server-Sent Events (a Durable Object).
+
+Still missing: rain radar and flood-prone areas, because no open source publishes them in a usable form
+(see [`pending.md`](pending.md)).
+
+## Screenshots
+
+![Replay of heat stress readings across Singapore, with one station's history charted](docs/screenshots/map.jpg)
 
 ## Run it
 
@@ -21,6 +33,7 @@ npm test           # unit tests (layer registry, camera, building-height rule, m
 npm run typecheck
 npm run build      # web build in apps/web/dist, then a dry-run bundle of the Worker
 npm run dev:worker # Worker + built web app on http://localhost:8787 (needs the local-DB variable below)
+                   # or set API_PROXY=https://sg-observatory.thebooleanjulian.dev to use live data
                    # with both running, `npm run dev` on :5173 proxies /api to :8787
 ```
 
@@ -64,5 +77,5 @@ Append `?debug` to the URL to expose the map instance as `window.__sgMap` for in
 ## Attribution
 
 Base map: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data ©
-[OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Environmental data (from Phase 2):
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Environmental data:
 [data.gov.sg](https://data.gov.sg), Singapore Open Data Licence.

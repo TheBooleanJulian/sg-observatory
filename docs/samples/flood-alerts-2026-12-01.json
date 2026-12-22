@@ -1,0 +1,87 @@
+{
+ "code": 0,
+ "data": {
+  "records": [
+   {
+    "datetime": "2026-12-01T16:29:37+08:00",
+    "item": {
+     "identifier": "2.49.0.0.702.2-BCM-17961137773123-JAMIEG",
+     "isStationData": false,
+     "msgType": "Cancel",
+     "readings": [
+      {
+       "category": "Met",
+       "event": "Flood",
+       "responseType": "Avoid",
+       "urgency": "Immediate",
+       "severity": "Severe",
+       "certainty": "Observed",
+       "eventCode": {
+        "valueName": "OET:v1.2",
+        "value": "OET-081"
+       },
+       "senderName": "PUB",
+       "headline": "Flash Flood Alert",
+       "description": "Flash flood subsided at junction of Pesawat Drive and Jurong Port Road. Issued 1629 hours.",
+       "instruction": "Flash flood subsided at Junction of Pesawat Drive and Jurong Port Road. Traffic is now passable. Issued 1629 hours.",
+       "area": {
+        "areaDesc": "Junction of Pesawat Drive and Jurong Port Road, Singapore",
+        "circle": [
+         "1.32025",
+         "103.72018",
+         "2"
+        ]
+       }
+      }
+     ],
+     "references": "pub_joint_ops_ctr@pub.gov.sg,2.49.0.0.702.2-BCM-17961121974823-JAMIEG,2026-12-01T16:03:17+08:00",
+     "scope": "Public",
+     "sender": "pub_joint_ops_ctr@pub.gov.sg",
+     "status": "Actual",
+     "type": "observation"
+    },
+    "updatedTimestamp": "2026-12-01T16:29:37+08:00"
+   },
+   {
+    "datetime": "2026-12-01T16:03:17+08:00",
+    "item": {
+     "identifier": "2.49.0.0.702.2-BCM-17961121974823-JAMIEG",
+     "isStationData": false,
+     "msgType": "Alert",
+     "readings": [
+      {
+       "category": "Met",
+       "event": "Flood",
+       "responseType": "Avoid",
+       "urgency": "Immediate",
+       "severity": "Severe",
+       "certainty": "Observed",
+       "eventCode": {
+        "valueName": "OET:v1.2",
+        "value": "OET-081"
+       },
+       "senderName": "PUB",
+       "headline": "Flash Flood Alert",
+       "description": "[FLASH FLOOD OCCURRED]  \n\nFlash flood at junction of Pesawat Drive and Jurong Port Road. Please avoid the area. Issued 1603 hours.",
+       "instruction": "Please avoid this area for the next one (1) hour.",
+       "area": {
+        "areaDesc": "Junction of Pesawat Drive and Jurong Port Road, Singapore",
+        "circle": [
+         "1.32025",
+         "103.72018",
+         "2"
+        ]
+       }
+      }
+     ],
+     "scope": "Public",
+     "sender": "pub_joint_ops_ctr@pub.gov.sg",
+     "status": "Actual",
+     "type": "observation"
+    },
+    "updatedTimestamp": "2026-12-01T16:03:18+08:00"
+   }
+  ]
+ },
+ "errorMsg": ""
+}
