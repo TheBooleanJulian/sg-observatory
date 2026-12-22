@@ -4,6 +4,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
+import { pruneOlderThan } from "../src/db";
 import { runSource, runSources } from "../src/ingest";
 import { ALL_SOURCES, LIGHTNING_SOURCE, STATION_SOURCES } from "../src/sources";
 import { sampleFetch } from "./samples";
@@ -77,6 +78,18 @@ describe.skipIf(!url)("Postgres integration", () => {
     expect(temp.lastRunAt).not.toBeNull();
     expect(temp.lastError).toMatch(/HTTP 404/); // the failed run above is the latest
     expect(temp.lastSuccessAt).not.toBeNull();
+  });
+
+  it("prunes rows older than the retention window and keeps newer ones", async () => {
+    await sql`insert into sg_observatory.observations
+      (source_id, series_key, station_external_id, metric, value, unit, observed_at, fetched_at, status, quality)
+      values ('test.old', 'S1', 'S1', 'air_temperature', 1, '°C', now() - interval '73 hours', now(), 'observed', 'ok'),
+             ('test.old', 'S1', 'S1', 'air_temperature', 2, '°C', now() - interval '71 hours', now(), 'observed', 'ok')`;
+    const deleted = await pruneOlderThan(sql, 72);
+    expect(deleted.observations).toBeGreaterThanOrEqual(1);
+    const left = await sql`select value from sg_observatory.observations where source_id = 'test.old'`;
+    expect(left.map((r) => r.value)).toEqual([2]);
+    await sql`delete from sg_observatory.observations where source_id = 'test.old'`;
   });
 
   it.skipIf(!live)("ingests live data from data.gov.sg", async () => {

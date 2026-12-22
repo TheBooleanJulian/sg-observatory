@@ -16,6 +16,10 @@
     // */2: lightning; the live endpoint only returns the newest ~2.5-min record, so 5 min would miss some.
     "crons": ["*/5 * * * *", "*/2 * * * *"]
   },
+  // LiveHub: one Durable Object holding the open /api/v1/stream connections (SSE). SQLite-backed, so it also
+  // runs on the Workers free plan; it stores nothing.
+  "durable_objects": { "bindings": [{ "name": "LIVE_HUB", "class_name": "LiveHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveHub"] }],
   "observability": { "enabled": true }
   // Not created yet (needs approval, see pending.md). Once thebooleanjulian-db/scripts/provision.mjs has made
   // the sg_observatory_app login and its Hyperdrive config "sg-observatory-db", add:

@@ -17,6 +17,9 @@ import { dbCheck, withDb } from "thebooleanjulian-bot-core/db";
 import { hasDatabase, latestByStation, recentStrikes, runStatus, type Env, type RunStatusRow } from "./db";
 import { ALL_SOURCES } from "./sources";
 
+/** Name of the single LiveHub Durable Object instance (hub.ts). */
+export const HUB_NAME = "global";
+
 type AppContext = Context<{ Bindings: Env }>;
 
 const metricIds = Object.keys(METRICS) as [MetricId, ...MetricId[]];
@@ -108,8 +111,8 @@ export function createApp() {
       unit: def.unit,
       fetchedAt: now.toISOString(),
       observedAt,
-      freshness: freshnessOf(observedAt, def.cadenceSeconds, now),
-      readings: rows.map((r) => ({ ...r, freshness: freshnessOf(r.observedAt, def.cadenceSeconds, now) as Freshness })),
+      freshness: freshnessOf(observedAt, def.cadenceSeconds, now, 300, def.publishLagSeconds),
+      readings: rows.map((r) => ({ ...r, freshness: freshnessOf(r.observedAt, def.cadenceSeconds, now, 300, def.publishLagSeconds) as Freshness })),
     };
     return c.json(body);
   });
@@ -121,6 +124,14 @@ export function createApp() {
     const strikes = await withDb(c.env, ctxOf(c), (sql) => recentStrikes(sql, q.data.minutes));
     const body: LightningResponse = { fetchedAt: new Date().toISOString(), windowMinutes: q.data.minutes, strikes };
     return c.json(body);
+  });
+
+  // Live updates. The Durable Object holds the stream; the response is re-wrapped so headers stay mutable.
+  app.get("/api/v1/stream", async (c) => {
+    if (!c.env.LIVE_HUB) return c.json(errorBody("stream_unavailable", "Live updates are not configured"), 503);
+    const stub = c.env.LIVE_HUB.get(c.env.LIVE_HUB.idFromName(HUB_NAME));
+    const res = await stub.fetch(new Request("https://hub/connect", c.req.raw));
+    return new Response(res.body, { status: res.status, headers: new Headers(res.headers) });
   });
 
   app.notFound((c) => c.json(errorBody("not_found", "No such route"), 404));
