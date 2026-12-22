@@ -74,12 +74,12 @@ Added and called on 2026-12-23. Fetched on demand and never stored.
 |---|---|---|---|---|
 | [RainViewer](https://www.rainviewer.com/api.html) `weather-maps.json` + tiles | Weather radar, last 2 h, every 10 min | No key, CORS open, called by the browser. Tiles stop at zoom 7 (beyond it they are a "not supported" picture) | **Personal, educational and small community use.** Credit with link required | by the browser |
 | [Open-Meteo](https://open-meteo.com/en/terms) `v1/forecast`, model `ecmwf_ifs025` | Pressure and 10 m wind on a 1° grid (156 points), 72 h back | No key. 10,000 calls a day, and each point counts as one: about 1,250 a day per edge location in use | **Non-commercial**, CC BY 4.0 credit | 3 h |
-| [adsb.fi](https://github.com/adsbfi/opendata) `v3/lat/lon/dist` | Aircraft within 250 NM | No key, 1 request a second | **Personal, non-commercial**, credit with link required | 9 s |
-| [adsb.lol](https://api.adsb.lol/docs) `v2/point` | Used only when adsb.fi fails | No key: 500 requests a day per IP | ODbL 1.0 | 9 s |
+| [adsb.lol](https://api.adsb.lol/docs) `v2/point` | Aircraft within 250 NM | Free key (`ADSB_LOL_API_KEY`, 1,000 requests a day). Without one, 500 a day per IP, which Cloudflare's shared addresses have used up (429) | ODbL 1.0 | 30 s |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/active_fire/) South-East Asia 24 h CSV, three VIIRS satellites | Fire hotspots | Public files, **no MAP_KEY needed** | Open data, credit requested | 30 min |
 | data.gov.sg: Dengue clusters (NEA) `d_dbfabf16158d1b0e1c420627c0819168` | Cluster outlines and case counts | `poll-download`, then a signed GeoJSON link | SODL | 3 h |
 
-airplanes.live now needs a key and OpenSky limits anonymous use to a small daily budget, so neither is used.
+Not used: adsb.fi refuses requests from Workers (403, seen in production), airplanes.live needs a key, and OpenSky gives
+anonymous users a small daily budget.
 
 ## Other sources
 

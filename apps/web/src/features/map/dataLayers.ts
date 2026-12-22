@@ -75,7 +75,7 @@ const OPEN_METEO = `${credit("https://open-meteo.com/", "Weather data by Open-Me
 const CREDITS: Partial<Record<string, string>> = {
   [DATA_SOURCE_IDS.wind]: OPEN_METEO,
   [DATA_SOURCE_IDS.pressure]: OPEN_METEO,
-  [DATA_SOURCE_IDS.flights]: `Flights: ${credit("https://adsb.fi/", "adsb.fi")}, ${credit("https://adsb.lol/", "adsb.lol")} (ODbL)`,
+  [DATA_SOURCE_IDS.flights]: `Flights: ${credit("https://adsb.lol/", "adsb.lol")} (ODbL)`,
   [DATA_SOURCE_IDS.fires]: credit("https://firms.modaps.eosdis.nasa.gov/", "NASA FIRMS"),
 };
 

@@ -248,7 +248,8 @@ function FlightDetails({ sel }: { sel: SelectedFlight }) {
         <Position at={[a.lon, a.lat]} />
         <Row label="Received">{sgt(res!.fetchedAt)}</Row>
       </dl>
-      <Note>Broadcast by the aircraft (ADS-B) and collected by volunteers through {res!.source}. Coverage is not complete; not for navigation.</Note>
+      <Note>Broadcast by the aircraft (ADS-B) and collected by volunteers through adsb.lol (ODbL 1.0). Between updates the map carries
+        the aircraft forward along its track. Coverage is not complete; not for navigation.</Note>
     </section>
   );
 }
