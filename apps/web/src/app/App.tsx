@@ -4,6 +4,7 @@ import { InfoPanel } from "../components/InfoPanel";
 import { TimelineBar } from "../components/TimelineBar";
 import { MapView } from "../features/map/MapView";
 import { useUi } from "../stores/ui";
+import { useLiveData } from "../data/useLiveData";
 
 /**
  * Desktop: 260px layers | map | 320px information, timeline along the bottom; both sidebars collapse.
@@ -11,6 +12,7 @@ import { useUi } from "../stores/ui";
  */
 export function App() {
   const { leftOpen, rightOpen, mobileSheet, setMobileSheet } = useUi();
+  useLiveData();
 
   return (
     <div className="flex h-full flex-col">

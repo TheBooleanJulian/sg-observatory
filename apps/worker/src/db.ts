@@ -10,6 +10,7 @@ export type Sql = postgres.Sql;
 export interface Env {
   HYPERDRIVE?: Hyperdrive;
   DATAGOV_API_KEY?: string;
+  LIVE_HUB?: DurableObjectNamespace;
   /** Tests only: a ready postgres client used instead of Hyperdrive. */
   SQL?: Sql;
 }
@@ -102,6 +103,16 @@ export async function recordRun(sql: Sql, r: RunRecord): Promise<void> {
       rows_rejected: r.rowsRejected,
       error: r.error,
     })}`;
+}
+
+/** Deletes everything older than the retention window. Returns rows deleted per table. */
+export async function pruneOlderThan(sql: Sql, hours: number): Promise<Record<string, number>> {
+  const [obs, strikes, runs] = await Promise.all([
+    sql`delete from sg_observatory.observations where observed_at < now() - make_interval(hours => ${hours})`,
+    sql`delete from sg_observatory.lightning_strikes where observed_at < now() - make_interval(hours => ${hours})`,
+    sql`delete from sg_observatory.ingestion_runs where started_at < now() - make_interval(hours => ${hours})`,
+  ]);
+  return { observations: obs.count, lightning_strikes: strikes.count, ingestion_runs: runs.count };
 }
 
 export interface LatestRow {

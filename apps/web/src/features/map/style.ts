@@ -1,5 +1,6 @@
 import type { StyleSpecification, ExpressionSpecification } from "maplibre-gl";
 import { palette } from "../../styles/palette";
+import { dataLayers, dataSources } from "./dataLayers";
 
 /**
  * The light base map. Vector tiles follow the OpenMapTiles schema, served free and keyless
@@ -26,6 +27,7 @@ export function buildStyle(): StyleSpecification {
     glyphs: GLYPHS,
     sources: {
       omt: { type: "vector", url: TILE_SOURCE_URL },
+      ...dataSources(),
     },
     light: { anchor: "viewport", color: "#ffffff", intensity: 0.28, position: [1.4, 205, 35] },
     sky: {
@@ -165,6 +167,8 @@ export function buildStyle(): StyleSpecification {
         layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT_BOLD, "text-size": z(9, 11, 14, 15) },
         paint: { "text-color": palette.text, "text-halo-color": palette.bg, "text-halo-width": 1.6 },
       },
+      // Environmental data on top of everything; see dataLayers.ts.
+      ...dataLayers(),
     ],
   };
 }

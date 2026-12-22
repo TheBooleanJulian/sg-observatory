@@ -1,5 +1,31 @@
 import { LAYER_CATEGORIES, layersInCategory, type MapLayerDefinition } from "@sg-observatory/shared";
 import { useUi } from "../stores/ui";
+import { useData } from "../stores/data";
+import { sgt } from "../data/format";
+
+/** Which /api/v1 metric feeds a data layer, for the status line under its name. */
+const LAYER_METRIC = {
+  temperature: "air_temperature",
+  rainfall: "rainfall_5min",
+  humidity: "relative_humidity",
+  wind: "wind_speed",
+} as const;
+
+function DataStatus({ layerId }: { layerId: string }) {
+  const metric = LAYER_METRIC[layerId as keyof typeof LAYER_METRIC];
+  const state = useData((s) => (metric ? s.latest[metric] : s.lightning));
+  if (state.status === "unavailable") return <span className="block text-[11px] text-muted">No data yet</span>;
+  if (state.status === "error" && !state.data) return <span className="block text-[11px] text-bad">Could not load</span>;
+  const d = "data" in state ? state.data : undefined;
+  if (!d) return null;
+  if ("strikes" in d) return <span className="tabular block text-[11px] text-muted">{d.strikes.length} strikes</span>;
+  const live = d.readings.filter((r) => r.freshness !== "unavailable").length;
+  return (
+    <span className="tabular block text-[11px] text-muted">
+      {live > 0 ? `${live} stations · ${sgt(d.observedAt)}` : "No recent readings"}
+    </span>
+  );
+}
 
 function LayerRow({ layer }: { layer: MapLayerDefinition }) {
   const on = useUi((s) => s.visibility[layer.id] ?? false);
@@ -15,6 +41,7 @@ function LayerRow({ layer }: { layer: MapLayerDefinition }) {
         <span className="min-w-0">
           <span className="block truncate">{layer.label}</span>
           {pending && <span className="block text-[11px]">Not connected yet · phase {layer.phase}</span>}
+          {!pending && layer.source === "api" && <DataStatus layerId={layer.id} />}
         </span>
         <input
           type="checkbox"

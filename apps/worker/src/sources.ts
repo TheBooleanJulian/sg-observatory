@@ -113,3 +113,8 @@ export function sourcesForCron(cron: string): SourceDefinition[] {
   if (cron === "*/5 * * * *") return STATION_SOURCES;
   return [];
 }
+
+/** Retention runs once an hour, on the station cron's top-of-the-hour tick. */
+export function isRetentionTick(cron: string, scheduledTime: number): boolean {
+  return cron === "*/5 * * * *" && new Date(scheduledTime).getUTCMinutes() === 0;
+}

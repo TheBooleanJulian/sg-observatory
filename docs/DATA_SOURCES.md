@@ -71,3 +71,7 @@ Checked on **2026-12-21** by calling each endpoint, not only by reading docs. Re
 The default is **fresh** within 2× the source cadence, **delayed** up to 4×, **stale** after that, and
 **unavailable** when there's no valid observation in 24 h. Thresholds are set per metric in the connector
 config, so UV (hourly) and lightning (2 min) are judged differently.
+
+The cadence used is never shorter than the 5-minute poll. A source's normal publishing lag is subtracted
+first: rainfall's 5-minute totals appear 6–11 minutes after their timestamp (observed 2026-12-21/22), so rainfall
+carries a 10-minute allowance (`publishLagSeconds` in `packages/shared/src/observations.ts`).

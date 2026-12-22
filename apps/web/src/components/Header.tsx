@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useUi } from "../stores/ui";
+import { newestSuccess, useData } from "../stores/data";
+import { ago, sgt } from "../data/format";
 
 const sgTime = new Intl.DateTimeFormat("en-SG", {
   timeZone: "Asia/Singapore",
@@ -32,6 +34,8 @@ export function Header() {
   const tileHealth = useUi((s) => s.tileHealth);
   const { leftOpen, rightOpen, setLeftOpen, setRightOpen } = useUi();
   const health = HEALTH[tileHealth];
+  const sources = useData((s) => s.sources);
+  const lastRun = newestSuccess("data" in sources ? sources.data : undefined);
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-4 border-b border-line bg-surface px-3 md:px-4">
@@ -54,7 +58,10 @@ export function Header() {
 
       <div className="ml-auto flex items-center gap-4 text-xs text-muted">
         <span className="hidden lg:inline">
-          Last data refresh: <span className="text-ink">no live connectors yet</span>
+          Last data refresh:{" "}
+          <span className="tabular text-ink" title={lastRun ? `${ago(lastRun, now)} (newest successful ingestion)` : undefined}>
+            {lastRun ? `${sgt(lastRun, now)} SGT` : "none yet"}
+          </span>
         </span>
         <span className="flex items-center gap-1.5" title={health.label}>
           <span className={`h-2 w-2 rounded-full ${health.dot}`} aria-hidden />

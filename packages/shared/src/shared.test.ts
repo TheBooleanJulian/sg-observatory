@@ -42,7 +42,8 @@ describe("layer registry", () => {
   it("toggles available layers and refuses pending ones", () => {
     const vis = defaultVisibility();
     expect(toggleLayer(vis, "buildings").buildings).toBe(false);
-    expect(toggleLayer(vis, "lightning")).toBe(vis);
+    expect(toggleLayer(vis, "radar")).toBe(vis);
+    expect(toggleLayer(vis, "humidity").humidity).toBe(true);
     expect(toggleLayer(vis, "no-such-layer")).toBe(vis);
   });
 
@@ -51,7 +52,8 @@ describe("layer registry", () => {
     expect(off.buildings).toBe(false);
     expect(off.labels).toBe(false);
     const weatherOn = setCategory(defaultVisibility(), "weather", true);
-    expect(weatherOn.lightning).toBe(false);
+    expect(weatherOn.radar).toBe(false);
+    expect(weatherOn.humidity).toBe(true);
   });
 });
 
@@ -116,6 +118,12 @@ describe("freshnessOf", () => {
     expect(freshnessOf(ago(700), 60, now)).toBe("delayed");
     expect(freshnessOf(ago(1300), 60, now)).toBe("stale");
   });
+  it("does not count a source's normal publishing lag as delay", () => {
+    expect(freshnessOf(ago(660), 300, now)).toBe("delayed");
+    expect(freshnessOf(ago(660), 300, now, 300, 600)).toBe("fresh");
+    expect(freshnessOf(ago(25 * 3600), 300, now, 300, 600)).toBe("unavailable");
+  });
+
   it("is unavailable after 24 h, or with no valid time", () => {
     expect(freshnessOf(ago(25 * 3600), 60, now)).toBe("unavailable");
     expect(freshnessOf(null, 60, now)).toBe("unavailable");

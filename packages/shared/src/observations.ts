@@ -48,11 +48,14 @@ export interface MetricDefinition {
   unit: string;
   /** How often the source publishes a new value, in seconds. Drives freshness. */
   cadenceSeconds: number;
+  /** How late the source normally publishes a value after its timestamp, in seconds. Not counted as delay. */
+  publishLagSeconds?: number;
 }
 
 export const METRICS: Record<MetricId, MetricDefinition> = {
   air_temperature: { id: "air_temperature", label: "Air temperature", unit: "°C", cadenceSeconds: 60 },
-  rainfall_5min: { id: "rainfall_5min", label: "Rainfall (5-min total)", unit: "mm", cadenceSeconds: 300 },
+  // Observed 2026-12-21/22: 5-min totals appear 6–11 min after their timestamp.
+  rainfall_5min: { id: "rainfall_5min", label: "Rainfall (5-min total)", unit: "mm", cadenceSeconds: 300, publishLagSeconds: 600 },
   relative_humidity: { id: "relative_humidity", label: "Relative humidity", unit: "%", cadenceSeconds: 60 },
   wind_speed: { id: "wind_speed", label: "Wind speed (10-min mean)", unit: "m/s", cadenceSeconds: 60 },
   wind_direction: { id: "wind_direction", label: "Wind direction (from)", unit: "°", cadenceSeconds: 60 },
@@ -72,13 +75,15 @@ export function freshnessOf(
   cadenceSeconds: number,
   now: Date,
   pollSeconds = 300,
+  publishLagSeconds = 0,
 ): Freshness {
   if (!observedAt) return "unavailable";
   const t = Date.parse(observedAt);
   if (!Number.isFinite(t)) return "unavailable";
-  const ageS = (now.getTime() - t) / 1000;
+  const rawAgeS = (now.getTime() - t) / 1000;
+  if (rawAgeS > 24 * 3600) return "unavailable";
+  const ageS = rawAgeS - publishLagSeconds;
   const c = Math.max(cadenceSeconds, pollSeconds);
-  if (ageS > 24 * 3600) return "unavailable";
   if (ageS <= 2 * c) return "fresh";
   if (ageS <= 4 * c) return "delayed";
   return "stale";
@@ -133,4 +138,15 @@ export interface SourcesResponse {
   fetchedAt: string;
   database: "connected" | "not-configured" | "error";
   sources: SourceStatus[];
+}
+
+/** How long raw observations, strikes and run records are kept (decided 2026-12-22). */
+export const RETENTION_HOURS = 72;
+
+// ── Live updates (/api/v1/stream, Server-Sent Events) ─────────────────────────────────────────────
+
+/** Sent after every ingestion batch. It says what changed; clients re-fetch the data themselves. */
+export interface LiveUpdateEvent {
+  at: string;
+  sources: { sourceId: string; kind: "station" | "lightning"; metric: MetricId | null; ok: boolean; written: number }[];
 }

@@ -3,11 +3,12 @@
 **Singapore Environmental Intelligence.** An interactive 2.5D digital twin of Singapore that will show live
 environmental conditions, natural hazards and history directly on the map.
 
-**Status:** Phase 2 of 6 in progress. The geographical foundation runs: a light-theme map with extruded buildings,
-roads, parks, reservoirs, coastlines and offshore islands, camera controls, a layer registry and responsive panels.
-The API Worker (Hono) ingests live data.gov.sg station readings and lightning into Postgres and serves them on
-`/api/v1`, but it is **not deployed** and the map does not draw them yet. Until then every environmental layer and
-metric in the UI is shown as unavailable.
+**Status:** Phase 2 of 6 built, **not deployed yet** (go-live steps in [`pending.md`](pending.md)). A light-theme
+2.5D map of Singapore with extruded buildings, camera controls, a layer registry and responsive panels, plus live
+weather from data.gov.sg: air temperature, rainfall, humidity, wind and lightning, drawn per station with the
+observation time and freshness. One Cloudflare Worker (Hono) ingests every 2–5 minutes into Postgres, keeps 72 hours,
+serves `/api/v1`, and pushes "data changed" events to open browsers over Server-Sent Events (a Durable Object).
+WBGT, UV, air quality and flood alerts arrive in phase 3 and are shown as unavailable until then.
 
 ## Run it
 
@@ -20,6 +21,7 @@ npm test           # unit tests (layer registry, camera, building-height rule, m
 npm run typecheck
 npm run build      # web build in apps/web/dist, then a dry-run bundle of the Worker
 npm run dev:worker # Worker + built web app on http://localhost:8787 (no database: data routes answer 503)
+                   # with both running, `npm run dev` on :5173 proxies /api to :8787
 ```
 
 Database tests use a throwaway local Postgres. `PG_BIN` points at a folder of Postgres binaries (`initdb`,
