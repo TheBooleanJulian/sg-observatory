@@ -20,7 +20,7 @@ Live at [sg-observatory.thebooleanjulian.dev](https://sg-observatory.thebooleanj
 Still missing: flood-prone areas and coastal water levels, because no open source publishes them in a usable form
 (see [`pending.md`](pending.md)).
 
-The radar, flight and forecast sources are free for **non-commercial** use only. Adding ads, subscriptions or client work
+The radar and forecast sources are free for **non-commercial** use only. Adding ads, subscriptions or client work
 to this site would need paid plans or other sources ([details](docs/DATA_SOURCES.md#regional-sources)).
 
 ## Screenshots

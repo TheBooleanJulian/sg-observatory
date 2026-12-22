@@ -6,7 +6,7 @@ import { useUi } from "../stores/ui";
 const MIN = 60_000;
 /** Which layers need a source, and how often to ask again while one of them is on. */
 const NEEDS: { key: RegionalKey; layers: string[]; everyMs: number; liveOnly?: boolean }[] = [
-  { key: "flights", layers: ["flights"], everyMs: 10_000, liveOnly: true },
+  { key: "flights", layers: ["flights"], everyMs: 30_000, liveOnly: true },
   { key: "grid", layers: ["wind", "pressure"], everyMs: 60 * MIN },
   { key: "radar", layers: ["radar"], everyMs: 5 * MIN },
   { key: "fires", layers: ["fire-hotspots"], everyMs: 30 * MIN },

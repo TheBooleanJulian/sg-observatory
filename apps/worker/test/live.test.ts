@@ -34,9 +34,12 @@ describe("aircraft", () => {
     expect(out[0]).toMatchObject({ callsign: "SIA605", altitudeFt: 5000, onGround: false, ageSeconds: 1 });
     expect(out[1]).toMatchObject({ altitudeFt: null, onGround: true });
   });
-  it("falls back to the second network and names the one that answered", async () => {
-    const f = vi.fn(async (url: string) => (url.includes("adsb.fi") ? json({}, 429) : json({ ac: [plane] })));
-    expect(await loadFlights(f as unknown as typeof fetch)).toMatchObject({ source: "adsb.lol", aircraft: [{ hex: "76cc66" }] });
+  it("sends the key when there is one", async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => json({ ac: [plane] }));
+    expect((await loadFlights(f as unknown as typeof fetch, "k")).aircraft).toHaveLength(1);
+    expect(f.mock.calls[0]![1]!.headers).toMatchObject({ "x-api-key": "k" });
+    await loadFlights(f as unknown as typeof fetch);
+    expect(f.mock.calls[1]![1]!.headers).not.toHaveProperty("x-api-key");
   });
 });
 
@@ -67,7 +70,7 @@ describe("edge cache", () => {
     const m = new Map<string, Response>();
     return { match: async (k: any) => m.get(String(k))?.clone(), put: async (k: any, r: Response) => void m.set(String(k), r) };
   };
-  const policy = { freshSeconds: 10, staleSeconds: 100 };
+  const policy = { freshSeconds: 10, staleSeconds: 100, pauseSeconds: 15 };
   it("asks once while fresh, then again, and serves the old copy when the source fails", async () => {
     const cache = fakeCache();
     const load = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2).mockRejectedValue(new Error("down"));

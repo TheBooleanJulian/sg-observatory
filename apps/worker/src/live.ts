@@ -70,7 +70,7 @@ export async function loadGrid(f: FetchImpl, now = new Date()): Promise<Forecast
   return normaliseGrid(await (await get(gridUrl(), f)).json(), now);
 }
 
-// ── Aircraft (adsb.fi, then adsb.lol; both use the ADSBexchange v2 format) ────────────────────────
+// ── Aircraft (adsb.lol, ADSBexchange v2 format) ───────────────────────────────────────────────────
 
 const RADIUS_NM = 250;
 const MAX_POSITION_AGE_S = 60;
@@ -99,21 +99,11 @@ export function normaliseAircraft(body: unknown): Aircraft[] {
   });
 }
 
-export async function loadFlights(f: FetchImpl, now = new Date()): Promise<FlightsResponse> {
+/** Without a key the daily quota is counted per IP, and Cloudflare's shared addresses have usually used it up. */
+export async function loadFlights(f: FetchImpl, apiKey?: string, now = new Date()): Promise<FlightsResponse> {
   const [lon, lat] = SG_CENTER;
-  const providers = [
-    ["adsb.fi", `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${RADIUS_NM}`],
-    ["adsb.lol", `https://api.adsb.lol/v2/point/${lat}/${lon}/${RADIUS_NM}`],
-  ] as const;
-  const errors: string[] = [];
-  for (const [source, url] of providers) {
-    try {
-      return { fetchedAt: now.toISOString(), source, aircraft: normaliseAircraft(await (await get(url, f)).json()) };
-    } catch (err) {
-      errors.push((err as Error).message);
-    }
-  }
-  throw new Error(errors.join("; "));
+  const res = await get(`https://api.adsb.lol/v2/point/${lat}/${lon}/${RADIUS_NM}`, f, apiKey ? { "x-api-key": apiKey } : {});
+  return { fetchedAt: now.toISOString(), aircraft: normaliseAircraft(await res.json()) };
 }
 
 // ── Dengue clusters (NEA via data.gov.sg) ─────────────────────────────────────────────────────────
@@ -183,14 +173,13 @@ export async function loadFires(f: FetchImpl, now = new Date()): Promise<FiresRe
 // ── Edge cache ────────────────────────────────────────────────────────────────────────────────────
 
 const STORED_AT = "x-stored-at";
-/** After a failure, wait this long before asking the source again. */
-const FAILURE_PAUSE_S = 15;
-
 export interface CachePolicy {
   /** Ask the source again after this long. */
   freshSeconds: number;
   /** If the source fails, keep answering with the last copy for this long. Its own fetchedAt shows its age. */
   staleSeconds: number;
+  /** After a failure, wait this long before asking again. */
+  pauseSeconds: number;
 }
 
 type EdgeCache = Pick<Cache, "match" | "put">;
@@ -210,7 +199,7 @@ export async function cachedJson(cache: EdgeCache | undefined, key: string, poli
   } catch (err) {
     if (!failed) {
       console.error(`live ${key}: ${(err as Error).message}`);
-      await cache?.put(`${url}/failed`, entry((err as Error).message, FAILURE_PAUSE_S));
+      await cache?.put(`${url}/failed`, entry((err as Error).message, policy.pauseSeconds));
     }
     if (hit) return hit.text();
     throw err;

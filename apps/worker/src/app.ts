@@ -195,10 +195,11 @@ export function createApp() {
         return c.json(errorBody("source_unavailable", "The source is not answering"), 503);
       }
     });
-  live("flights", { freshSeconds: 9, staleSeconds: 60 }, 5, () => loadFlights(fetch));
-  live("forecast-grid", { freshSeconds: 3 * 3600, staleSeconds: 24 * 3600 }, 900, () => loadGrid(fetch));
-  live("dengue", { freshSeconds: 3 * 3600, staleSeconds: 3 * 86400 }, 900, (env) => loadDengue(fetch, env.DATAGOV_API_KEY));
-  live("fires", { freshSeconds: 1800, staleSeconds: 12 * 3600 }, 600, () => loadFires(fetch));
+  // The free adsb.lol key allows 1,000 requests a day: at one per 30 s, over 8 hours of viewing.
+  live("flights", { freshSeconds: 29, staleSeconds: 90, pauseSeconds: 120 }, 5, (env) => loadFlights(fetch, env.ADSB_LOL_API_KEY));
+  live("forecast-grid", { freshSeconds: 3 * 3600, staleSeconds: 24 * 3600, pauseSeconds: 60 }, 900, () => loadGrid(fetch));
+  live("dengue", { freshSeconds: 3 * 3600, staleSeconds: 3 * 86400, pauseSeconds: 60 }, 900, (env) => loadDengue(fetch, env.DATAGOV_API_KEY));
+  live("fires", { freshSeconds: 1800, staleSeconds: 12 * 3600, pauseSeconds: 60 }, 600, () => loadFires(fetch));
 
   // Live updates. The Durable Object holds the stream; the response is re-wrapped so headers stay mutable.
   app.get("/api/v1/stream", async (c) => {

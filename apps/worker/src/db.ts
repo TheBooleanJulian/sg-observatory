@@ -10,6 +10,7 @@ export type Sql = postgres.Sql;
 export interface Env {
   HYPERDRIVE?: Hyperdrive;
   DATAGOV_API_KEY?: string;
+  ADSB_LOL_API_KEY?: string;
   LIVE_HUB?: DurableObjectNamespace;
   /** Tests only: a ready postgres client used instead of Hyperdrive. */
   SQL?: Sql;
