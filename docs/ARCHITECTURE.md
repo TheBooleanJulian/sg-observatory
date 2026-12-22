@@ -118,6 +118,20 @@ observations, lightning strikes, run records). That caps the table at about 165,
 needed. The Worker prunes once an hour, on the top-of-the-hour station cron. There are no long-term aggregates, so
 history playback (phase 4) covers the last 72 h.
 
+## Look and feel
+
+The interface follows the Julian Unified UI. `apps/web/src/styles/tokens.css` and `tokens.ts` are copies of
+`dist/` in tbj-brand; re-copy them to update, never edit them.
+
+- `index.css` gives the tokens Tailwind names (`bg-surface`, `text-accent`). Components use only those.
+- WebGL can't read CSS variables, so `palette.ts` builds the map colours from the same tokens. Shades the tokens
+  don't have (water, parks, roads) are mixes of two tokens. A test checks `tokens.ts` against `tokens.css` and the
+  contrast of map text.
+- A theme change recolours the running map in place (`applyMapTheme`), so readings and layer choices survive.
+- Data colours are encodings, not interface colours: heat is one orange ramp, rain one blue ramp, each with its own
+  dark and light steps. Magenta marks live things: the Live badge and lightning.
+- Map labels use Noto Sans, because the tile provider serves only that font.
+
 ## API (Phase 2+)
 
 The versioned routes from the spec, `/api/v1/...`. Every response carries `observedAt`, `fetchedAt` and `freshness`.
@@ -148,5 +162,5 @@ parameters, validated with Zod.
    particle field must not suggest a measured high-resolution flow.
 7. **New major versions** (MapLibre 6, Vite 8, TypeScript 7). MapLibre 6 needs its worker URL set explicitly
    once bundled (`features/map/maplibre.ts`).
-8. **Design-system conflict.** The spec's light/teal/Inter palette differs from the Julian Unified UI
-   default. The spec is followed here as the explicit instruction for this project.
+8. **Design system.** Resolved 2026-12-23: the spec's light/teal/Inter look was replaced by the Julian Unified UI
+   (dark default plus light) on Julian's instruction. See "Look and feel" below.

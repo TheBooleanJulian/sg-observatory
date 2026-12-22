@@ -3,8 +3,8 @@ import { LAYER_REGISTRY } from "@sg-observatory/shared";
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { buildStyle } from "./style";
 
-describe("base map style", () => {
-  const style = buildStyle();
+describe.each(["dark", "light"] as const)("base map style (%s)", (theme) => {
+  const style = buildStyle(theme);
   const ids = style.layers.map((l) => l.id);
 
   it("passes MapLibre's own style validation (an invalid layer is silently dropped at runtime)", () => {

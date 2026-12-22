@@ -1,9 +1,9 @@
-import type { StyleSpecification, ExpressionSpecification } from "maplibre-gl";
-import { palette } from "../../styles/palette";
+import type { StyleSpecification, ExpressionSpecification, Map as MlMap } from "maplibre-gl";
+import { mapPalette, type Theme } from "../../styles/palette";
 import { dataLayers, dataSources } from "./dataLayers";
 
 /**
- * The light base map. Vector tiles follow the OpenMapTiles schema, served free and keyless
+ * The base map, in the dark or light Unified UI theme. Vector tiles follow the OpenMapTiles schema, served free and keyless
  * by OpenFreeMap. Layer ids here are the ones the layer registry toggles.
  * docs/MAP_DATA.md has the plan for replacing this with a self-built Singapore extract.
  */
@@ -20,10 +20,11 @@ const z = (...stops: number[]): ExpressionSpecification =>
 /** A feature id is needed for selection highlighting; OpenMapTiles buildings carry one. */
 export const SELECTED_BUILDING_FILTER_NONE: ExpressionSpecification = ["==", ["id"], -1];
 
-export function buildStyle(): StyleSpecification {
+export function buildStyle(theme: Theme): StyleSpecification {
+  const palette = mapPalette(theme);
   return {
     version: 8,
-    name: "SG Observatory Light",
+    name: `SG Observatory ${theme}`,
     glyphs: GLYPHS,
     sources: {
       omt: { type: "vector", url: TILE_SOURCE_URL },
@@ -32,14 +33,14 @@ export function buildStyle(): StyleSpecification {
     light: { anchor: "viewport", color: "#ffffff", intensity: 0.28, position: [1.4, 205, 35] },
     sky: {
       "sky-color": palette.sky,
-      "horizon-color": palette.bg,
-      "fog-color": palette.bg,
+      "horizon-color": palette.horizon,
+      "fog-color": palette.horizon,
       "sky-horizon-blend": 0.6,
       "horizon-fog-blend": 0.8,
       "fog-ground-blend": 0.9,
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": palette.bg } },
+      { id: "background", type: "background", paint: { "background-color": palette.land } },
 
       // Land surface
       {
@@ -153,22 +154,32 @@ export function buildStyle(): StyleSpecification {
       {
         id: "label-road", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 14,
         layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT, "text-size": 10.5 },
-        paint: { "text-color": palette.textMuted, "text-halo-color": "#ffffff", "text-halo-width": 1.4 },
+        paint: { "text-color": palette.textMuted, "text-halo-color": palette.halo, "text-halo-width": 1.4 },
       },
       {
         id: "label-place-minor", type: "symbol", source: "omt", "source-layer": "place", minzoom: 12,
         filter: ["in", ["get", "class"], ["literal", ["neighbourhood", "quarter", "suburb", "hamlet", "village"]]],
         layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT, "text-size": z(12, 10, 16, 13) },
-        paint: { "text-color": palette.textMuted, "text-halo-color": palette.bg, "text-halo-width": 1.5 },
+        paint: { "text-color": palette.textMuted, "text-halo-color": palette.halo, "text-halo-width": 1.5 },
       },
       {
         id: "label-place-major", type: "symbol", source: "omt", "source-layer": "place",
         filter: ["in", ["get", "class"], ["literal", ["city", "town", "island"]]],
         layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT_BOLD, "text-size": z(9, 11, 14, 15) },
-        paint: { "text-color": palette.text, "text-halo-color": palette.bg, "text-halo-width": 1.6 },
+        paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.6 },
       },
       // Environmental data on top of everything; see dataLayers.ts.
-      ...dataLayers(),
+      ...dataLayers(theme),
     ],
   };
+}
+
+/** Recolours a running map in place, so sources, readings and layer visibility survive a theme change. */
+export function applyMapTheme(map: MlMap, theme: Theme): void {
+  const style = buildStyle(theme);
+  for (const layer of style.layers) {
+    if (!map.getLayer(layer.id)) continue;
+    for (const [name, value] of Object.entries(layer.paint ?? {})) map.setPaintProperty(layer.id, name as never, value as never);
+  }
+  if (style.sky) map.setSky(style.sky);
 }

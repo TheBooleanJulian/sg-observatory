@@ -6,7 +6,7 @@ import type {
   SymbolLayerSpecification,
 } from "maplibre-gl";
 import type { Freshness, LatestResponse, LightningResponse } from "@sg-observatory/shared";
-import { palette } from "../../styles/palette";
+import { mapPalette, type MapPalette, type Theme } from "../../styles/palette";
 
 /**
  * Environmental data layers drawn from /api/v1. Each starts as an empty GeoJSON source and is filled by
@@ -32,21 +32,21 @@ export const DATA_SOURCE_IDS = {
 
 export const WIND_ARROW_IMAGE = "wind-arrow";
 
-/** Sequential, one hue each. Stops are [value, colour]; the legend reads the same arrays. */
-export const TEMPERATURE_RAMP: [number, string][] = [
-  [24, "#fde0cf"],
-  [27, "#f7a072"],
-  [30, "#e76624"],
-  [33, "#b9471a"],
-  [36, "#7d2c0d"],
-];
-export const RAIN_RAMP: [number, string][] = [
-  [0.1, "#b6d5f8"],
-  [1, "#6aabf1"],
-  [5, "#257de0"],
-  [20, "#0f4a96"],
-];
-export const LIGHTNING_COLOUR = "#6a4ce2";
+type Stops = [number, string][];
+
+/**
+ * Sequential, one hue each; stops are [value, colour] and the legend reads the same arrays. Low values recede into
+ * the surface, so the dark ramps run dark to bright and the light ones light to dark. Both dark ramps pass the
+ * dataviz ordinal check on #0b0e1a. These are data encodings, not interface colours.
+ */
+export const TEMPERATURE_RAMP: Record<Theme, Stops> = {
+  dark: [[24, "#7a3a1c"], [27, "#b9471a"], [30, "#e76624"], [33, "#f7a072"], [36, "#fde0cf"]],
+  light: [[24, "#fde0cf"], [27, "#f7a072"], [30, "#e76624"], [33, "#b9471a"], [36, "#7d2c0d"]],
+};
+export const RAIN_RAMP: Record<Theme, Stops> = {
+  dark: [[0.1, "#1d4f91"], [1, "#257de0"], [5, "#6aabf1"], [20, "#b6d5f8"]],
+  light: [[0.1, "#b6d5f8"], [1, "#6aabf1"], [5, "#257de0"], [20, "#0f4a96"]],
+};
 
 const ramp = (stops: [number, string][]): ExpressionSpecification =>
   ["interpolate", ["linear"], ["get", "value"], ...stops.flat()] as ExpressionSpecification;
@@ -59,14 +59,16 @@ export function dataSources(): Record<string, GeoJSONSourceSpecification> {
   );
 }
 
-const labelPaint: SymbolLayerSpecification["paint"] = {
+const labelPaintFor = (palette: MapPalette): SymbolLayerSpecification["paint"] => ({
   "text-color": palette.text,
-  "text-halo-color": "#ffffff",
+  "text-halo-color": palette.halo,
   "text-halo-width": 1.6,
   "text-opacity": ["get", "opacity"],
-};
+});
 
-export function dataLayers(): LayerSpecification[] {
+export function dataLayers(theme: Theme): LayerSpecification[] {
+  const palette = mapPalette(theme);
+  const labelPaint = labelPaintFor(palette);
   return [
     // The selected station or strike: an accent ring under the data marks.
     {
@@ -84,8 +86,8 @@ export function dataLayers(): LayerSpecification[] {
       paint: {
         // Zoom must be the outermost expression (MapLibre allows one zoom curve), so the wet/dry split sits inside.
         "circle-radius": zr(10, ["case", [">", ["get", "value"], 0], 4, 2.5], 15, ["case", [">", ["get", "value"], 0], 9, 5]),
-        "circle-color": ["case", [">", ["get", "value"], 0], ramp(RAIN_RAMP), "#ffffff"],
-        "circle-stroke-color": ["case", [">", ["get", "value"], 0], "#ffffff", palette.textMuted],
+        "circle-color": ["case", [">", ["get", "value"], 0], ramp(RAIN_RAMP[theme]), palette.ring],
+        "circle-stroke-color": ["case", [">", ["get", "value"], 0], palette.ring, palette.neutralMark],
         "circle-stroke-width": ["case", [">", ["get", "value"], 0], 2, 1.2],
         "circle-opacity": ["get", "opacity"],
         "circle-stroke-opacity": ["get", "opacity"],
@@ -103,8 +105,8 @@ export function dataLayers(): LayerSpecification[] {
       id: "obs-temperature-circle", type: "circle", source: DATA_SOURCE_IDS.temperature,
       paint: {
         "circle-radius": zr(10, 6, 15, 11),
-        "circle-color": ramp(TEMPERATURE_RAMP),
-        "circle-stroke-color": "#ffffff",
+        "circle-color": ramp(TEMPERATURE_RAMP[theme]),
+        "circle-stroke-color": palette.ring,
         "circle-stroke-width": 2,
         "circle-opacity": ["get", "opacity"],
         "circle-stroke-opacity": ["get", "opacity"],
@@ -145,7 +147,7 @@ export function dataLayers(): LayerSpecification[] {
       id: "obs-lightning-halo", type: "circle", source: DATA_SOURCE_IDS.lightning,
       paint: {
         "circle-radius": zr(10, 7, 15, 14),
-        "circle-color": LIGHTNING_COLOUR,
+        "circle-color": palette.live,
         "circle-opacity": ["*", 0.18, ["get", "opacity"]],
       },
     },
@@ -153,8 +155,8 @@ export function dataLayers(): LayerSpecification[] {
       id: "obs-lightning-point", type: "circle", source: DATA_SOURCE_IDS.lightning,
       paint: {
         "circle-radius": zr(10, 2.5, 15, 4.5),
-        "circle-color": LIGHTNING_COLOUR,
-        "circle-stroke-color": "#ffffff",
+        "circle-color": palette.live,
+        "circle-stroke-color": palette.ring,
         "circle-stroke-width": 1,
         "circle-opacity": ["get", "opacity"],
       },

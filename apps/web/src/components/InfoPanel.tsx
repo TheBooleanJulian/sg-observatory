@@ -19,10 +19,10 @@ function BuildingDetails({ b }: { b: SelectedBuilding }) {
     <section className="p-4">
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Building</p>
-          <h2 className="mt-0.5 text-base font-semibold">Selected footprint</h2>
+          <p className="label text-muted">Building</p>
+          <h2 className="title mt-0.5 text-lg leading-6">Selected footprint</h2>
         </div>
-        <button className="rounded px-2 py-1 text-xs text-muted hover:bg-bg hover:text-ink" onClick={() => select(null)}>
+        <button className="rounded px-2 py-1 text-xs text-muted hover:bg-raised hover:text-ink" onClick={() => select(null)}>
           Clear
         </button>
       </div>
@@ -53,11 +53,11 @@ function Heading({ kicker, title, onClear }: { kicker: string; title: string; on
   return (
     <div className="flex items-start justify-between">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{kicker}</p>
-        <h2 className="mt-0.5 text-base font-semibold">{title}</h2>
+        <p className="label text-muted">{kicker}</p>
+        <h2 className="title mt-0.5 text-lg leading-6">{title}</h2>
       </div>
       {onClear && (
-        <button className="rounded px-2 py-1 text-xs text-muted hover:bg-bg hover:text-ink" onClick={onClear}>
+        <button className="rounded px-2 py-1 text-xs text-muted hover:bg-raised hover:text-ink" onClick={onClear}>
           Clear
         </button>
       )}
@@ -144,9 +144,9 @@ function StationTable() {
   const readings = "data" in state && state.data ? [...state.data.readings].sort((a, b) => a.stationName.localeCompare(b.stationName)) : [];
   return (
     <details className="border-t border-line p-4">
-      <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-muted">Station readings (table)</summary>
+      <summary className="cursor-pointer label text-muted">Station readings (table)</summary>
       <select
-        className="mt-2 w-full rounded border border-line bg-surface px-2 py-1 text-xs"
+        className="mt-2 w-full control h-8 px-2 text-xs"
         value={metric}
         onChange={(e) => setMetric(e.target.value as MetricId)}
         aria-label="Quantity"
@@ -210,7 +210,7 @@ function NationalSummary() {
   return (
     <>
       <section className="p-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">National overview</p>
+        <p className="label text-muted">National overview</p>
         <dl className="mt-2 divide-y divide-line">
           <Row label="Temperature (station range)">{range(r("air_temperature"), 1, "°C") ?? unavailable}</Row>
           <Row label="Humidity (station range)">{range(r("relative_humidity"), 0, "%") ?? unavailable}</Row>
@@ -231,7 +231,7 @@ function NationalSummary() {
       </section>
 
       <section className="border-t border-line p-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Data sources</p>
+        <p className="label text-muted">Data sources</p>
         <dl className="mt-2 divide-y divide-line">
           <Row label="Base map (OpenFreeMap)">
             <span className={tileHealth === "ok" ? "text-ok" : tileHealth === "degraded" ? "text-warn" : "text-muted"}>

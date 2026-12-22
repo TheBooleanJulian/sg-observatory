@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection } from "geojson";
 import { CAMERA_PRESETS, LAYER_REGISTRY, OVERVIEW, SG_MAX_BOUNDS, zoomForWidth } from "@sg-observatory/shared";
 import { useUi } from "../../stores/ui";
+import { useTheme } from "../../stores/theme";
 import { useData } from "../../stores/data";
 import {
   CLICKABLE_DATA_LAYERS,
@@ -17,7 +18,7 @@ import {
   windFeatures,
 } from "./dataLayers";
 import { MapLegend } from "./MapLegend";
-import { buildStyle, SELECTED_BUILDING_FILTER_NONE } from "./style";
+import { applyMapTheme, buildStyle, SELECTED_BUILDING_FILTER_NONE } from "./style";
 import { CameraControls } from "./CameraControls";
 
 const PICKABLE = ["building-3d", "building-flat"];
@@ -45,7 +46,7 @@ export function MapView() {
     try {
       instance = new MlMap({
         container: container.current,
-        style: buildStyle(),
+        style: buildStyle(useTheme.getState().theme),
         center: OVERVIEW.center,
         zoom: zoomForWidth(OVERVIEW.zoom, container.current.clientWidth),
         pitch: OVERVIEW.pitch,
@@ -136,6 +137,12 @@ export function MapView() {
     };
   }, []);
 
+  // Theme change: recolour the running map.
+  const theme = useTheme((s) => s.theme);
+  useEffect(() => {
+    if (map && ready) applyMapTheme(map, theme);
+  }, [map, ready, theme]);
+
   // Layer visibility from the registry.
   useEffect(() => {
     if (!map || !ready) return;
@@ -196,7 +203,7 @@ export function MapView() {
         <div>
           <p className="font-medium text-ink">The map could not start.</p>
           <p className="mt-1">This browser or device does not provide WebGL, which the 3D map needs.</p>
-          <p className="mt-2 font-mono text-xs">{failure}</p>
+          <p className="mt-2 tabular">{failure}</p>
         </div>
       </div>
     );

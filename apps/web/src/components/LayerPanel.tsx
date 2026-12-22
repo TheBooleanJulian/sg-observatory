@@ -35,7 +35,7 @@ function LayerRow({ layer }: { layer: MapLayerDefinition }) {
   return (
     <li>
       <label
-        className={`relative flex items-center justify-between gap-3 rounded px-2 py-1.5 text-[13px] ${pending ? "cursor-not-allowed text-muted" : "cursor-pointer hover:bg-bg"}`}
+        className={`relative flex items-center justify-between gap-3 rounded px-2 py-1.5 text-[13px] ${pending ? "cursor-not-allowed text-muted" : "cursor-pointer hover:bg-raised"}`}
         title={pending ? `Connector arrives in phase ${layer.phase}. Nothing is shown until real data is available.` : layer.attribution}
       >
         <span className="min-w-0">
@@ -53,9 +53,9 @@ function LayerRow({ layer }: { layer: MapLayerDefinition }) {
         />
         <span
           aria-hidden
-          className={`relative h-4 w-7 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-accent ${on ? "bg-accent" : "bg-line"} ${pending ? "opacity-50" : ""}`}
+          className={`relative h-[18px] w-8 shrink-0 rounded-full border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-accent ${on ? "border-cyan bg-cyan" : "border-line-strong bg-transparent"} ${pending ? "opacity-50" : ""}`}
         >
-          <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-[left] ${on ? "left-3.5" : "left-0.5"}`} />
+          <span className={`absolute top-0.5 h-3 w-3 rounded-full transition-[left] ${on ? "left-4 bg-on-accent" : "left-0.5 bg-muted"}`} />
         </span>
       </label>
     </li>
@@ -75,7 +75,7 @@ export function LayerPanel() {
         return (
           <section key={cat.id}>
             <div className="mb-1 flex items-center justify-between px-2">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">{cat.label}</h2>
+              <h2 className="label text-muted">{cat.label}</h2>
               {available.length > 0 && (
                 <button className="text-[11px] text-accent hover:underline" onClick={() => setCategory(cat.id, !allOn)}>
                   {allOn ? "Hide all" : "Show all"}
