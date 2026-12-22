@@ -17,15 +17,12 @@
 
 The code is ready. What is missing is infrastructure, in this order:
 
-1. **`main` on GitHub.** Push it from the local clone (`git push origin main`; the agent's hook blocks it), then
+1. [ ] **`main` on GitHub.** Push it from the local clone (`git push origin main`; the agent's hook blocks it), then
    promote `dev` → `main` by PR.
-2. **Database.** Copy `db/migrations/0001_sg_observatory.sql` into thebooleanjulian-db as
-   `<yyyymmddhhmmss>_sg_observatory.sql` (PR), apply it with `scripts/apply.mjs`, then run
-   `scripts/provision.mjs … sg_observatory`: it creates the `sg_observatory_app` login and the Hyperdrive config
-   `sg-observatory-db`. Put that Hyperdrive id in `apps/worker/wrangler.jsonc` (the commented `hyperdrive` block).
-3. **Hostname.** Add `"routes": [{ "pattern": "sg-observatory.thebooleanjulian.dev", "custom_domain": true }]` to
-   `apps/worker/wrangler.jsonc` (or another name). Rollback is removing the route.
-4. **Deploy.** Either `npm run deploy -w @sg-observatory/worker` once by hand, or connect Workers Builds to `main` with
+2. [x] **Database** (2026-12-22): thebooleanjulian-db PR #25/#26, migration `20261222100000` applied with `--only`,
+   `provision.mjs` created the `sg_observatory_app` login and Hyperdrive `sg-observatory-db`; id in `wrangler.jsonc`.
+3. [x] **Hostname:** `sg-observatory.thebooleanjulian.dev` custom domain in `wrangler.jsonc`. Rollback is removing it.
+4. [ ] **Deploy.** Decided: Workers Builds. Either `npm run deploy -w @sg-observatory/worker` once by hand, or connect Workers Builds to `main` with
    root directory `/`, build command `npm run build -w @sg-observatory/web`, deploy command
    `npx wrangler deploy --config apps/worker/wrangler.jsonc`, and **previews off**. (Root `/` without `--config`
    would publish the repository as static files; previews on gives every PR a failing check.)

@@ -1,6 +1,8 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "sg-observatory",
+  // Pinned so a deploy never lands in another account (accurova account, owns thebooleanjulian.dev).
+  "account_id": "c580c4403524273d1bece674117472dd",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   // nodejs_compat: needed by the postgres driver behind thebooleanjulian-bot-core/db.
@@ -20,9 +22,11 @@
   // runs on the Workers free plan; it stores nothing.
   "durable_objects": { "bindings": [{ "name": "LIVE_HUB", "class_name": "LiveHub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveHub"] }],
-  "observability": { "enabled": true }
-  // Not created yet (needs approval, see pending.md). Once thebooleanjulian-db/scripts/provision.mjs has made
-  // the sg_observatory_app login and its Hyperdrive config "sg-observatory-db", add:
-  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id from provision.mjs>" }]
+  "observability": { "enabled": true },
+  // Hyperdrive "sg-observatory-db" (thebooleanjulian-db/scripts/provision.mjs, 2026-12-22): role
+  // sg_observatory_app on the shared Supabase project, schema sg_observatory, caching off.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "78c7adbeab40410eb4afa936daa19ab5" }],
+  // Custom domain: overrides the *.thebooleanjulian.dev wildcard for this host only. Rollback = remove it.
+  "routes": [{ "pattern": "sg-observatory.thebooleanjulian.dev", "custom_domain": true }]
   // Optional secret: DATAGOV_API_KEY (wrangler secret put DATAGOV_API_KEY), raises the rate limit.
 }
