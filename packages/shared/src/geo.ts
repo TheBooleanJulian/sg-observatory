@@ -6,13 +6,10 @@ export type Bounds = [LngLat, LngLat];
 /** Centre of mainland Singapore. */
 export const SG_CENTER: LngLat = [103.8198, 1.3521];
 
-/**
- * Camera is kept inside this box: mainland, Jurong Island, Sentosa, Pulau Ubin,
- * the Southern Islands and the surrounding straits.
- */
-export const SG_MAX_BOUNDS: Bounds = [
-  [103.45, 1.05],
-  [104.25, 1.62],
+/** The camera, the model grid and the hotspots cover this box: Peninsular Malaysia, central Sumatra and west Borneo. */
+export const REGION_BOUNDS: Bounds = [
+  [98, -4],
+  [110, 7],
 ];
 
 export interface CameraPreset {
@@ -36,6 +33,7 @@ export const OVERVIEW: CameraPreset = {
 
 export const CAMERA_PRESETS: CameraPreset[] = [
   OVERVIEW,
+  { id: "region", label: "Region", center: [103.9, 1.4], zoom: 6.6, pitch: 0, bearing: 0 },
   { id: "cbd", label: "Marina Bay / CBD", center: [103.8545, 1.283], zoom: 15.4, pitch: 60, bearing: -24 },
   { id: "jurong-island", label: "Jurong Island", center: [103.699, 1.266], zoom: 13.2, pitch: 50, bearing: 0 },
   { id: "sentosa", label: "Sentosa", center: [103.8303, 1.2494], zoom: 14.2, pitch: 55, bearing: -10 },

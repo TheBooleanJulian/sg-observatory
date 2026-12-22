@@ -31,10 +31,21 @@ export const DATA_SOURCE_IDS = {
   psi: "obs-psi",
   pm25: "obs-pm25",
   floods: "obs-floods",
+  dewPoint: "obs-dew-point",
+  pressure: "pressure",
+  flights: "flights",
+  dengue: "dengue",
+  fires: "fires",
   selection: "obs-selection",
 } as const;
 
 export const WIND_ARROW_IMAGE = "wind-arrow";
+export const BOLT_IMAGE = "bolt";
+export const FLAME_IMAGE = "flame";
+export const PLANE_IMAGE = "plane";
+
+/** Below this zoom the station values would pile up on one another. */
+const STATION_MIN_ZOOM = 8.5;
 
 type Stops = [number, string][];
 
@@ -57,9 +68,20 @@ const ramp = (stops: [number, string][]): ExpressionSpecification =>
 const zr = (...stops: (number | ExpressionSpecification)[]): ExpressionSpecification =>
   ["interpolate", ["linear"], ["zoom"], ...stops] as ExpressionSpecification;
 
+const credit = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+const OPEN_METEO = `${credit("https://open-meteo.com/", "Weather data by Open-Meteo.com")} (CC BY 4.0)`;
+
+/** Credits the licences ask for. The map shows each one while its layer is on, also on phones, where the legend is hidden. */
+const CREDITS: Partial<Record<string, string>> = {
+  [DATA_SOURCE_IDS.wind]: OPEN_METEO,
+  [DATA_SOURCE_IDS.pressure]: OPEN_METEO,
+  [DATA_SOURCE_IDS.flights]: `Flights: ${credit("https://adsb.fi/", "adsb.fi")}, ${credit("https://adsb.lol/", "adsb.lol")} (ODbL)`,
+  [DATA_SOURCE_IDS.fires]: credit("https://firms.modaps.eosdis.nasa.gov/", "NASA FIRMS"),
+};
+
 export function dataSources(): Record<string, GeoJSONSourceSpecification> {
   return Object.fromEntries(
-    Object.values(DATA_SOURCE_IDS).map((id) => [id, { type: "geojson", data: EMPTY, promoteId: "id" }]),
+    Object.values(DATA_SOURCE_IDS).map((id) => [id, { type: "geojson", data: EMPTY, promoteId: "id", ...(CREDITS[id] && { attribution: CREDITS[id] }) }]),
   );
 }
 
@@ -74,6 +96,31 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
   const palette = mapPalette(theme);
   const labelPaint = labelPaintFor(palette);
   return [
+    // Regional layers sit under the station readings.
+    {
+      id: "dengue-fill", type: "fill", source: DATA_SOURCE_IDS.dengue,
+      paint: { "fill-color": palette.live, "fill-opacity": ["interpolate", ["linear"], ["get", "cases"], 2, 0.15, 50, 0.5] },
+    },
+    { id: "dengue-outline", type: "line", source: DATA_SOURCE_IDS.dengue, paint: { "line-color": palette.live, "line-width": 1.5 } },
+    {
+      id: "dengue-label", type: "symbol", source: DATA_SOURCE_IDS.dengue, minzoom: 11,
+      layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 11 },
+      paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.6 },
+    },
+    {
+      id: "pressure-line", type: "line", source: DATA_SOURCE_IDS.pressure,
+      layout: { "line-join": "round" },
+      paint: { "line-color": palette.text, "line-width": ["case", ["get", "major"], 1.6, 0.8], "line-opacity": ["case", ["get", "major"], 0.8, 0.5] },
+    },
+    {
+      id: "pressure-label", type: "symbol", source: DATA_SOURCE_IDS.pressure,
+      layout: { "symbol-placement": "line", "symbol-spacing": 320, "text-field": ["get", "label"], "text-font": FONT, "text-size": 11 },
+      paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 2 },
+    },
+    {
+      id: "fire-point", type: "symbol", source: DATA_SOURCE_IDS.fires,
+      layout: { "icon-image": FLAME_IMAGE, "icon-size": zr(6, 0.6, 12, 0.95), "icon-allow-overlap": true, "icon-ignore-placement": true },
+    },
     // The selected station or strike: an accent ring under the data marks.
     {
       id: "obs-selection-ring", type: "circle", source: DATA_SOURCE_IDS.selection,
@@ -86,7 +133,7 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
     },
     // Rainfall: 92 stations. A dry station is a real 0 mm: a small grey ring, labelled only when zoomed in.
     {
-      id: "obs-rainfall-circle", type: "circle", source: DATA_SOURCE_IDS.rainfall,
+      id: "obs-rainfall-circle", type: "circle", source: DATA_SOURCE_IDS.rainfall, minzoom: STATION_MIN_ZOOM,
       paint: {
         // Zoom must be the outermost expression (MapLibre allows one zoom curve), so the wet/dry split sits inside.
         "circle-radius": zr(10, ["case", [">", ["get", "value"], 0], 4, 2.5], 15, ["case", [">", ["get", "value"], 0], 9, 5]),
@@ -98,7 +145,7 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
       },
     },
     {
-      id: "obs-rainfall-label", type: "symbol", source: DATA_SOURCE_IDS.rainfall,
+      id: "obs-rainfall-label", type: "symbol", source: DATA_SOURCE_IDS.rainfall, minzoom: STATION_MIN_ZOOM,
       filter: ["any", [">", ["get", "value"], 0], [">=", ["zoom"], 13]],
       layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.9] },
       paint: labelPaint,
@@ -106,7 +153,7 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
 
     // Temperature: 18 stations, shared with humidity and wind, so each layer labels on a different side.
     {
-      id: "obs-temperature-circle", type: "circle", source: DATA_SOURCE_IDS.temperature,
+      id: "obs-temperature-circle", type: "circle", source: DATA_SOURCE_IDS.temperature, minzoom: STATION_MIN_ZOOM,
       paint: {
         "circle-radius": zr(10, 6, 15, 11),
         "circle-color": ramp(TEMPERATURE_RAMP[theme]),
@@ -117,17 +164,22 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
       },
     },
     {
-      id: "obs-temperature-label", type: "symbol", source: DATA_SOURCE_IDS.temperature,
+      id: "obs-temperature-label", type: "symbol", source: DATA_SOURCE_IDS.temperature, minzoom: STATION_MIN_ZOOM,
       layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -1.1], "text-allow-overlap": true },
       paint: labelPaint,
     },
     {
-      id: "obs-humidity-label", type: "symbol", source: DATA_SOURCE_IDS.humidity,
+      id: "obs-humidity-label", type: "symbol", source: DATA_SOURCE_IDS.humidity, minzoom: STATION_MIN_ZOOM,
       layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 11, "text-anchor": "top", "text-offset": [0, 1.1], "text-allow-overlap": true },
       paint: labelPaint,
     },
     {
-      id: "obs-wind-arrow", type: "symbol", source: DATA_SOURCE_IDS.wind,
+      id: "obs-dew-point-label", type: "symbol", source: DATA_SOURCE_IDS.dewPoint, minzoom: STATION_MIN_ZOOM,
+      layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 11, "text-anchor": "right", "text-offset": [-1.1, 0], "text-allow-overlap": true },
+      paint: labelPaint,
+    },
+    {
+      id: "obs-wind-arrow", type: "symbol", source: DATA_SOURCE_IDS.wind, minzoom: STATION_MIN_ZOOM,
       filter: ["has", "dirTo"],
       layout: {
         "icon-image": WIND_ARROW_IMAGE,
@@ -139,15 +191,15 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
       paint: { "icon-color": palette.text, "icon-opacity": ["get", "opacity"] },
     },
     {
-      id: "obs-wind-label", type: "symbol", source: DATA_SOURCE_IDS.wind,
+      id: "obs-wind-label", type: "symbol", source: DATA_SOURCE_IDS.wind, minzoom: STATION_MIN_ZOOM,
       filter: ["has", "speed"],
-      layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 11, "text-anchor": "left", "text-offset": [1.3, 0], "text-allow-overlap": true },
+      layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 11, "text-anchor": "left", "text-offset": [1.3, 0], "text-optional": true },
       paint: labelPaint,
     },
 
     // Heat stress: coloured by advisory level, and the level is printed beside the value.
     {
-      id: "obs-wbgt-circle", type: "circle", source: DATA_SOURCE_IDS.wbgt,
+      id: "obs-wbgt-circle", type: "circle", source: DATA_SOURCE_IDS.wbgt, minzoom: STATION_MIN_ZOOM,
       paint: {
         "circle-radius": zr(10, 5, 15, 10),
         "circle-color": ["match", ["get", "level"], 0, palette.ok, 1, palette.warn, palette.bad],
@@ -158,19 +210,19 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
       },
     },
     {
-      id: "obs-wbgt-label", type: "symbol", source: DATA_SOURCE_IDS.wbgt,
+      id: "obs-wbgt-label", type: "symbol", source: DATA_SOURCE_IDS.wbgt, minzoom: STATION_MIN_ZOOM,
       layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.8], "text-optional": true },
       paint: labelPaint,
     },
 
     // PSI and PM2.5 are regional values: text at the region's label anchor, with no dot that would look like a sensor.
     {
-      id: "obs-psi-label", type: "symbol", source: DATA_SOURCE_IDS.psi,
+      id: "obs-psi-label", type: "symbol", source: DATA_SOURCE_IDS.psi, minzoom: STATION_MIN_ZOOM,
       layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 14, "text-anchor": "bottom", "text-offset": [0, -0.2], "text-allow-overlap": true },
       paint: labelPaint,
     },
     {
-      id: "obs-pm25-label", type: "symbol", source: DATA_SOURCE_IDS.pm25,
+      id: "obs-pm25-label", type: "symbol", source: DATA_SOURCE_IDS.pm25, minzoom: STATION_MIN_ZOOM,
       layout: { "text-field": ["get", "label"], "text-font": FONT_BOLD, "text-size": 14, "text-anchor": "top", "text-offset": [0, 0.2], "text-allow-overlap": true },
       paint: labelPaint,
     },
@@ -178,22 +230,26 @@ export function dataLayers(theme: Theme): LayerSpecification[] {
     // Lightning: strikes from the last 30 minutes, fading with age. Includes strikes over Johor and Riau,
     // which the source reports too.
     {
-      id: "obs-lightning-halo", type: "circle", source: DATA_SOURCE_IDS.lightning,
-      paint: {
-        "circle-radius": zr(10, 7, 15, 14),
-        "circle-color": palette.live,
-        "circle-opacity": ["*", 0.18, ["get", "opacity"]],
+      id: "obs-lightning-point", type: "symbol", source: DATA_SOURCE_IDS.lightning,
+      layout: { "icon-image": BOLT_IMAGE, "icon-size": zr(7, 0.5, 11, 0.75, 15, 1), "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-opacity": ["get", "opacity"] },
+    },
+
+    // Aircraft. Those on the ground appear only close up, where Changi's stands can be told apart.
+    {
+      id: "flight-plane", type: "symbol", source: DATA_SOURCE_IDS.flights,
+      filter: ["any", ["!", ["get", "ground"]], [">=", ["zoom"], 12]],
+      layout: {
+        "icon-image": PLANE_IMAGE, "icon-size": zr(6, 0.6, 12, 0.95), "icon-rotate": ["get", "track"], "icon-rotation-alignment": "map",
+        "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
+      paint: { "icon-color": ["case", ["get", "ground"], palette.textMuted, palette.accent], "icon-halo-color": palette.halo, "icon-halo-width": 1.5 },
     },
     {
-      id: "obs-lightning-point", type: "circle", source: DATA_SOURCE_IDS.lightning,
-      paint: {
-        "circle-radius": zr(10, 2.5, 15, 4.5),
-        "circle-color": palette.live,
-        "circle-stroke-color": palette.ring,
-        "circle-stroke-width": 1,
-        "circle-opacity": ["get", "opacity"],
-      },
+      id: "flight-label", type: "symbol", source: DATA_SOURCE_IDS.flights, minzoom: 8,
+      filter: ["any", ["!", ["get", "ground"]], [">=", ["zoom"], 14]],
+      layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 10.5, "text-anchor": "left", "text-justify": "left", "text-offset": [1.3, 0] },
+      paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.6 },
     },
 
     // Flood alerts, on top: the centre PUB gives, never an outline of flooded ground.
@@ -222,6 +278,8 @@ export const CLICKABLE_DATA_LAYERS = [
   "obs-rainfall-circle",
   "obs-wind-arrow",
   "obs-lightning-point",
+  "flight-plane",
+  "fire-point",
 ];
 
 // ── Response → GeoJSON ────────────────────────────────────────────────────────────────────────────
@@ -258,6 +316,7 @@ export const LABELS = {
   temperature: (v: number) => `${fmt(v, 1)}°`,
   rainfall: (v: number) => `${fmt(v, 1)} mm`,
   humidity: (v: number) => `${fmt(v, 0)}%`,
+  dewPoint: (v: number) => `dew ${fmt(v, 1)}°`,
   wbgt: (v: number) => `${fmt(v, 1)} ${bandOf("wbgt", v)?.label ?? ""}`,
   psi: (v: number) => `PSI ${fmt(v, 0)}\n${bandOf("psi_24h", v)?.label ?? ""}`,
   pm25: (v: number) => `PM2.5 ${fmt(v, 0)}\n${bandOf("pm25_1h", v)?.label ?? ""}`,

@@ -7,13 +7,14 @@
 - 2026-12-21: the repository is public.
 - 2026-12-22: retention is 72 hours for observations, strikes and run records. No long-term aggregates.
 
+- 2026-12-23: radar comes from RainViewer (non-commercial, credited), which closes the rain radar decision.
 - 2026-12-23: the interface follows the Julian Unified UI, replacing the spec's light/teal/Inter look.
 
 ## Decisions for Julian
 
 1. **PostGIS in the shared Supabase project.** Enabling the extension affects the whole shared database.
-2. **Rain radar source.** data.gov.sg has none. The weather.gov.sg PNGs are not openly licensed. Options:
-   ask NEA for permission, find another licensed composite, or ship without radar.
+2. **Commercial use.** RainViewer, Open-Meteo and adsb.fi are free for non-commercial use only. Decide on paid plans or
+   other sources before this site ever carries ads, subscriptions or client work.
 
 ## To put the Worker live (each step needs approval)
 
@@ -42,8 +43,8 @@ the cron handler skips ingestion and logs why.
 
 ## Manual steps
 
-- [ ] Request a free data.gov.sg API key (dashboard → API keys). It's needed before any history backfill.
-- [ ] Request a NASA FIRMS MAP_KEY (Phase 5).
+- [x] Request a free data.gov.sg API key (set 2026-12-23).
+- [x] NASA FIRMS: no key needed, the public 24 h files are enough.
 - [x] Create the GitHub repository and push `dev` and the feature branch.
 - [x] Create `main` on GitHub (pushed by hand 2026-12-22).
 
@@ -51,9 +52,15 @@ the cron handler skips ingestion and logs why.
 
 - [ ] Flood-prone areas: PUB's open dataset has yearly totals only. A layer needs the places from PUB's PDF geocoded
   by hand, with PUB's permission to reuse the list.
-- [ ] Rain radar: still blocked on the source decision above.
+- [x] Rain radar: RainViewer, 2026-12-23.
 - [ ] Replay shows only what was stored, so gaps from HTTP 429 show as stale or missing readings. The API key fixes that.
 - [ ] CAP "Update" flood messages are handled but have never been seen.
+
+## Phase 5: what is left
+
+- [ ] Coastal water level: no open real-time source found.
+- [ ] Radar is soft when zoomed in: RainViewer's free tiles stop at zoom 7.
+- [ ] Flights move in steps every 10 seconds; there is no smoothing between positions.
 
 ## Known gaps in Phase 2
 

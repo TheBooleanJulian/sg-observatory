@@ -13,6 +13,9 @@ const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 const FONT = ["Noto Sans Regular"];
 const FONT_BOLD = ["Noto Sans Bold"];
 
+/** One transparent pixel: what the radar layer shows until a frame is chosen. */
+export const BLANK_TILE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
 /** Linear zoom interpolation, written out once. */
 const z = (...stops: number[]): ExpressionSpecification =>
   ["interpolate", ["exponential", 1.4], ["zoom"], ...stops] as ExpressionSpecification;
@@ -29,6 +32,7 @@ export function buildStyle(theme: Theme): StyleSpecification {
     sources: {
       omt: { type: "vector", url: TILE_SOURCE_URL },
       ...dataSources(),
+      radar: { type: "raster", tiles: [BLANK_TILE], tileSize: 512, maxzoom: 7, attribution: '<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a>' },
     },
     light: { anchor: "viewport", color: "#ffffff", intensity: 0.28, position: [1.4, 205, 35] },
     sky: {
@@ -144,6 +148,9 @@ export function buildStyle(theme: Theme): StyleSpecification {
           "fill-extrusion-opacity": 0.85,
         },
       },
+
+      // Weather radar: over the ground, under every name. RainViewer has no tiles beyond zoom 7, so it is soft close up.
+      { id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.65, "raster-fade-duration": 0 } },
 
       // Labels
       {
