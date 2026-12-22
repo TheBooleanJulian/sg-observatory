@@ -7,7 +7,9 @@
 - 2026-12-21: the repository is public.
 - 2026-12-22: retention is 72 hours for observations, strikes and run records. No long-term aggregates.
 
-## Decisions for Julian (block Phase 2)
+- 2026-12-23: the interface follows the Julian Unified UI, replacing the spec's light/teal/Inter look.
+
+## Decisions for Julian
 
 1. **PostGIS in the shared Supabase project.** Enabling the extension affects the whole shared database.
 2. **Rain radar source.** data.gov.sg has none. The weather.gov.sg PNGs are not openly licensed. Options:
@@ -17,17 +19,21 @@
 
 The code is ready. What is missing is infrastructure, in this order:
 
-1. [ ] **`main` on GitHub.** Push it from the local clone (`git push origin main`; the agent's hook blocks it), then
-   promote `dev` → `main` by PR.
+1. [x] **`main` on GitHub** (2026-12-22): pushed by hand; release 0.1.0 promoted by PR #5.
 2. [x] **Database** (2026-12-22): thebooleanjulian-db PR #25/#26, migration `20261222100000` applied with `--only`,
    `provision.mjs` created the `sg_observatory_app` login and Hyperdrive `sg-observatory-db`; id in `wrangler.jsonc`.
 3. [x] **Hostname:** `sg-observatory.thebooleanjulian.dev` custom domain in `wrangler.jsonc`. Rollback is removing it.
-4. [ ] **Deploy.** Decided: Workers Builds. Either `npm run deploy -w @sg-observatory/worker` once by hand, or connect Workers Builds to `main` with
+4. [x] **Deploy** (2026-12-22): first deploy by hand, then Workers Builds connected to `main` (previews off); its
+   first build deployed successfully. Crons started firing about 10 minutes after the first deploy. Settings, for reference:
+   Either `npm run deploy -w @sg-observatory/worker` once by hand, or connect Workers Builds to `main` with
    root directory `/`, build command `npm run build -w @sg-observatory/web`, deploy command
    `npx wrangler deploy --config apps/worker/wrangler.jsonc`, and **previews off**. (Root `/` without `--config`
    would publish the repository as static files; previews on gives every PR a failing check.)
-5. Optional: `wrangler secret put DATAGOV_API_KEY` once the key arrives (raises the rate limit from 6 to 12+ calls
-   per 10 s; not needed for the 6 calls per run made now).
+5. [ ] **`DATAGOV_API_KEY` (needed).** Production shows HTTP 429 on 1–2 of the 6 calls in most runs even after the
+   10 s retry. We send only 6 calls per run, so the keyless limit is probably counted per IP: Workers share
+   Cloudflare's egress IPs with other users. A missed Family A call loses that 5-minute reading (the API serves only
+   the latest). Get a free key (data.gov.sg dashboard → API keys), then
+   `npx wrangler secret put DATAGOV_API_KEY --config apps/worker/wrangler.jsonc`. The code already sends it.
 
 Cost notes: cron runs (about 1,000 a day) and API requests sit well inside the Workers free tier. The Durable Object
 is billed by wall-clock time while any browser has the page open (one instance, 128 MB): continuous use all day is
@@ -41,10 +47,17 @@ the cron handler skips ingestion and logs why.
 - [ ] Request a free data.gov.sg API key (dashboard → API keys). It's needed before any history backfill.
 - [ ] Request a NASA FIRMS MAP_KEY (Phase 5).
 - [x] Create the GitHub repository and push `dev` and the feature branch.
-- [ ] Create `main` on GitHub (from the initial commit `4db9d6e`, e.g. `git push origin main` from the local
-      clone). The agent's push-to-main hook blocked it. It's needed before the first dev→main promotion.
+- [x] Create `main` on GitHub (pushed by hand 2026-12-22).
 
-## Known gaps in Phase 2 so far
+## Phases 3 and 4: what is left
+
+- [ ] Flood-prone areas: PUB's open dataset has yearly totals only. A layer needs the places from PUB's PDF geocoded
+  by hand, with PUB's permission to reuse the list.
+- [ ] Rain radar: still blocked on the source decision above.
+- [ ] Replay shows only what was stored, so gaps from HTTP 429 show as stale or missing readings. The API key fixes that.
+- [ ] CAP "Update" flood messages are handled but have never been seen.
+
+## Known gaps in Phase 2
 
 - The live stream only says "these sources changed"; browsers then re-fetch (5 small requests per update). Fine for
   low traffic; an edge cache in front of `/api/v1/observations/latest` is the next step if traffic grows.

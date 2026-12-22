@@ -10,7 +10,7 @@ Status: Phase 0 complete, Phase 1 (geographical foundation) built. 2026-12-21.
 | Live weather (temperature, rain, humidity, wind, lightning, WBGT, UV, PSI, PM2.5, forecasts) | **Feasible** | All 13 endpoints answered on 2026-12-21. Shapes in [API_SCHEMAS.md](API_SCHEMAS.md) |
 | History and replay | **Feasible, with care** | Store our own polls. The source also serves daily history (`?date=`), so backfill is possible within the rate limit |
 | Rain radar | **Blocked on a decision** | Not on data.gov.sg. The weather.gov.sg images are outside the open licence and have no published bounds |
-| PUB flood alerts | **Feasible, schema unverified** | The endpoint works, but no non-empty alert has been seen. Store raw, then tighten |
+| PUB flood alerts | **Feasible, built** | CAP 1.2 messages, verified against a real alert and cancellation from 2026-12-01 |
 | Building heights up close | **Partial** | Only 2% of OSM buildings have a height. The plan in [MAP_DATA.md](MAP_DATA.md) lifts this with HDB data |
 | Coastal tide / water level | **No open real-time source found** | Kept as a pending layer |
 | Fire hotspots | **Feasible** | NASA FIRMS, free key |
@@ -82,10 +82,10 @@ apps/web/            React + Vite + Tailwind v4 + MapLibre 6 + Zustand
   src/features/map/  style, MapView, camera controls, MapLibre worker setup
   src/stores/        UI state (Zustand)
 apps/worker/         Cloudflare Worker (Hono)
-  src/app.ts         /api/v1 routes: health, sources, observations/latest, lightning
+  src/app.ts         /api/v1 routes: health, sources, observations/latest, lightning, flood-alerts, history, stream
   src/sources.ts     source registry and cron routing
   src/datagov.ts     data.gov.sg client (retry on 429/5xx, key in header)
-  src/normalise.ts   Zod validation + normalisation (families A and C)
+  src/normalise.ts   Zod validation + normalisation (families A to D)
   src/ingest.ts      one run per source → ingestion_runs
   src/db.ts          all SQL for the sg_observatory schema
   test/              unit tests on the captured samples, Postgres integration tests
@@ -107,6 +107,8 @@ The spec's tables are kept, with these changes:
   `status` (`observed | forecast | estimated`), plus a **unique** `(source_id, coalesce(station_id, region_id), metric, observed_at)`.
   Indexes: BRIN on `observed_at`, B-tree on `(metric, station_id, observed_at desc)`.
 - `lightning_strikes` is its own table (point geometry, `type`, `observed_at`). Strikes are events, not station readings.
+- Flood messages are stored in `observations` (metric `flood_alert`, message in `metadata`), so phase 3 needed no
+  migration. A `hazard_events` table waits for a second hazard source.
 - `hazard_events.geometry` stays **null** unless the source supplies one. No polygons are generated around points.
 - `radar_frames.bounding_box` must come from the source, or be measured and documented once. Never guessed.
 - `ingestion_runs` as specified, plus `http_status` and `duration_ms`.
@@ -118,11 +120,35 @@ observations, lightning strikes, run records). That caps the table at about 165,
 needed. The Worker prunes once an hour, on the top-of-the-hour station cron. There are no long-term aggregates, so
 history playback (phase 4) covers the last 72 h.
 
+## Look and feel
+
+The interface follows the Julian Unified UI. `apps/web/src/styles/tokens.css` and `tokens.ts` are copies of
+`dist/` in tbj-brand; re-copy them to update, never edit them.
+
+- `index.css` gives the tokens Tailwind names (`bg-surface`, `text-accent`). Components use only those.
+- WebGL can't read CSS variables, so `palette.ts` builds the map colours from the same tokens. Shades the tokens
+  don't have (water, parks, roads) are mixes of two tokens. A test checks `tokens.ts` against `tokens.css` and the
+  contrast of map text.
+- A theme change recolours the running map in place (`applyMapTheme`), so readings and layer choices survive.
+- Data colours are encodings, not interface colours: heat is one orange ramp, rain one blue ramp, each with its own
+  dark and light steps. Magenta marks live things: the Live badge and lightning.
+- Map labels use Noto Sans, because the tile provider serves only that font.
+
 ## API (Phase 2+)
 
 The versioned routes from the spec, `/api/v1/...`. Every response carries `observedAt`, `fetchedAt` and `freshness`.
 Errors use one shape: `{ error: { code, message } }`. Bounding box, time range, metric and pagination are query
 parameters, validated with Zod.
+
+### Replay
+
+`GET /api/v1/history?metric=&hours=&series=` and `/history/lightning?hours=` return stored readings with times as
+minutes after the window start. Postgres builds the JSON and the Worker passes it through unparsed, which keeps it inside
+the Worker CPU limit. The worst case (72 h of 92 rainfall stations) is 856 KB, 56 KB compressed.
+
+The browser downloads a range once and computes each moment itself (`packages/shared/src/history.ts`): the last reading
+at or before that moment, with freshness judged as of then. `stores/replay.ts` holds that view, and `data/useView.ts`
+hands components either it or the live data, so nothing on screen can mix the two.
 
 ## Phased plan
 
@@ -131,9 +157,9 @@ parameters, validated with Zod.
 | 0 | Research, inventory, schemas, this document | ✅ |
 | 1 | Shell, light design system, 2.5D map, camera, layer registry, responsive panels | ✅ |
 | 1b | Self-built Singapore PMTiles with the height rule and HDB enrichment | Planned |
-| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | ✅ Built (not deployed): Worker, schema, family A + lightning, SSE hub, map layers, 72 h retention |
-| 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | |
-| 4 | Charts and timeline replay over the stored 72 h, radar archive (if a source is approved) | |
+| 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | ✅ Live 2026-12-22: Worker, schema, family A + lightning, SSE hub, map layers, 72 h retention |
+| 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | ✅ Built, except flood-prone areas (no open geometry exists) |
+| 4 | Charts and timeline replay over the stored 72 h, radar archive (if a source is approved) | ✅ Built, except radar (no source approved) |
 | 5 | Wind particles (Three.js, optional), heat interpolation (labelled estimated), FIRMS, coastal, dengue | |
 | 6 | Monitoring, uptime checks, end-to-end tests, performance pass | |
 
@@ -142,11 +168,12 @@ parameters, validated with Zod.
 1. **Radar licensing.** There's no open radar source for Singapore. Without one, the radar layer stays off.
 2. **Shared database size.** Resolved by 72-hour retention (about 165k rows at steady state).
 3. **OpenFreeMap has no SLA.** Mitigation: the PMTiles extract on R2 (Phase 1b).
-4. **Flood alert schema unknown.** Mitigation: raw storage, and a fixture from the first real alert.
+4. **Flood alert schema** is verified on one alert only. "Update" messages are handled as CAP defines them, but none
+   has been seen.
 5. **Rate limits.** Fine for polling. Backfill needs a key and throttling.
 6. **Station sparsity.** Only 18 temperature and wind stations. Interpolated surfaces must say so, and the wind
    particle field must not suggest a measured high-resolution flow.
 7. **New major versions** (MapLibre 6, Vite 8, TypeScript 7). MapLibre 6 needs its worker URL set explicitly
    once bundled (`features/map/maplibre.ts`).
-8. **Design-system conflict.** The spec's light/teal/Inter palette differs from the Julian Unified UI
-   default. The spec is followed here as the explicit instruction for this project.
+8. **Design system.** Resolved 2026-12-23: the spec's light/teal/Inter look was replaced by the Julian Unified UI
+   (dark default plus light) on Julian's instruction. See "Look and feel" below.

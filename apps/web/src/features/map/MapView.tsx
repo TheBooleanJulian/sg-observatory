@@ -4,11 +4,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection } from "geojson";
 import { CAMERA_PRESETS, LAYER_REGISTRY, OVERVIEW, SG_MAX_BOUNDS, zoomForWidth } from "@sg-observatory/shared";
 import { useUi } from "../../stores/ui";
-import { useData } from "../../stores/data";
+import { useTheme } from "../../stores/theme";
+import { useFloods, useLatest, useLightning, useReplayTime } from "../../data/useView";
+import { sgtFull } from "../../data/format";
 import {
   CLICKABLE_DATA_LAYERS,
   DATA_SOURCE_IDS,
   LABELS,
+  floodFeatures,
   WIND_ARROW_IMAGE,
   lightningFeatures,
   selectionFeature,
@@ -17,7 +20,7 @@ import {
   windFeatures,
 } from "./dataLayers";
 import { MapLegend } from "./MapLegend";
-import { buildStyle, SELECTED_BUILDING_FILTER_NONE } from "./style";
+import { applyMapTheme, buildStyle, SELECTED_BUILDING_FILTER_NONE } from "./style";
 import { CameraControls } from "./CameraControls";
 
 const PICKABLE = ["building-3d", "building-flat"];
@@ -35,8 +38,10 @@ export function MapView() {
   const visibility = useUi((s) => s.visibility);
   const selection = useUi((s) => s.selection);
   const cameraCommand = useUi((s) => s.cameraCommand);
-  const latest = useData((s) => s.latest);
-  const lightning = useData((s) => s.lightning);
+  const latest = useLatest();
+  const lightning = useLightning();
+  const floods = useFloods();
+  const replayAt = useReplayTime();
 
   // Create the map once.
   useEffect(() => {
@@ -45,7 +50,7 @@ export function MapView() {
     try {
       instance = new MlMap({
         container: container.current,
-        style: buildStyle(),
+        style: buildStyle(useTheme.getState().theme),
         center: OVERVIEW.center,
         zoom: zoomForWidth(OVERVIEW.zoom, container.current.clientWidth),
         pitch: OVERVIEW.pitch,
@@ -88,7 +93,9 @@ export function MapView() {
         if (data.layer.id === "obs-lightning-point") {
           return select({ kind: "strike", observedAt: String(p.observedAt), type: String(p.type), text: String(p.text), lngLat });
         }
-        return select({ kind: "station", stationExternalId: String(p.id), name: String(p.name), lngLat });
+        if (data.layer.id === "obs-flood-point") return select({ kind: "flood", identifier: String(p.id), lngLat });
+        const kind = data.layer.id === "obs-psi-label" || data.layer.id === "obs-pm25-label" ? "region" : "station";
+        return select({ kind, stationExternalId: String(p.id), name: String(p.name), lngLat });
       }
       const hit: MapGeoJSONFeature | undefined = instance.queryRenderedFeatures(e.point, { layers: PICKABLE })[0];
       if (!hit) return select(null);
@@ -136,6 +143,12 @@ export function MapView() {
     };
   }, []);
 
+  // Theme change: recolour the running map.
+  const theme = useTheme((s) => s.theme);
+  useEffect(() => {
+    if (map && ready) applyMapTheme(map, theme);
+  }, [map, ready, theme]);
+
   // Layer visibility from the registry.
   useEffect(() => {
     if (!map || !ready) return;
@@ -160,10 +173,14 @@ export function MapView() {
       put(DATA_SOURCE_IDS.rainfall, stationFeatures(d("rainfall_5min"), LABELS.rainfall));
       put(DATA_SOURCE_IDS.humidity, stationFeatures(d("relative_humidity"), LABELS.humidity));
       put(DATA_SOURCE_IDS.wind, windFeatures(d("wind_speed"), d("wind_direction")));
-      put(DATA_SOURCE_IDS.lightning, lightningFeatures("data" in lightning ? lightning.data : undefined, new Date()));
+      put(DATA_SOURCE_IDS.lightning, lightningFeatures("data" in lightning ? lightning.data : undefined, replayAt ?? new Date()));
+      put(DATA_SOURCE_IDS.wbgt, stationFeatures(d("wbgt"), LABELS.wbgt));
+      put(DATA_SOURCE_IDS.psi, stationFeatures(d("psi_24h"), LABELS.psi));
+      put(DATA_SOURCE_IDS.pm25, stationFeatures(d("pm25_1h"), LABELS.pm25));
+      put(DATA_SOURCE_IDS.floods, floodFeatures("data" in floods ? floods.data : undefined));
     };
     apply();
-  }, [map, ready, latest, lightning]);
+  }, [map, ready, latest, lightning, floods, replayAt]);
 
   // Ring around a selected station or strike.
   useEffect(() => {
@@ -196,7 +213,7 @@ export function MapView() {
         <div>
           <p className="font-medium text-ink">The map could not start.</p>
           <p className="mt-1">This browser or device does not provide WebGL, which the 3D map needs.</p>
-          <p className="mt-2 font-mono text-xs">{failure}</p>
+          <p className="mt-2 tabular">{failure}</p>
         </div>
       </div>
     );
@@ -208,6 +225,12 @@ export function MapView() {
       <div ref={container} className="h-full w-full" data-testid="map" />
       {map && <CameraControls map={map} />}
       <MapLegend />
+      {replayAt && (
+        <p className="absolute left-3 top-3 z-10 rounded-md border border-accent bg-surface px-3 py-2 text-xs">
+          <span className="label mr-2 text-accent">Replay</span>
+          <span className="tabular">{sgtFull(replayAt)}</span>
+        </p>
+      )}
     </div>
   );
 }

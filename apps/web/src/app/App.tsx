@@ -1,6 +1,7 @@
 import { Header } from "../components/Header";
 import { LayerPanel } from "../components/LayerPanel";
 import { InfoPanel } from "../components/InfoPanel";
+import { StatusBar } from "../components/StatusBar";
 import { TimelineBar } from "../components/TimelineBar";
 import { MapView } from "../features/map/MapView";
 import { useUi } from "../stores/ui";
@@ -28,11 +29,11 @@ export function App() {
           <MapView />
 
           {/* Mobile controls */}
-          <div className="absolute bottom-4 left-3 z-10 flex gap-2 md:hidden">
-            <button className="rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium shadow" onClick={() => setMobileSheet(mobileSheet === "layers" ? "closed" : "layers")}>
+          <div className="absolute bottom-12 left-3 z-10 flex gap-2 md:hidden">
+            <button className="control label h-10 px-4" onClick={() => setMobileSheet(mobileSheet === "layers" ? "closed" : "layers")}>
               Layers
             </button>
-            <button className="rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium shadow" onClick={() => setMobileSheet(mobileSheet === "info" ? "closed" : "info")}>
+            <button className="control label h-10 px-4" onClick={() => setMobileSheet(mobileSheet === "info" ? "closed" : "info")}>
               Summary
             </button>
           </div>
@@ -45,9 +46,9 @@ export function App() {
         )}
 
         {mobileSheet !== "closed" && (
-          <div className="absolute inset-x-0 bottom-0 z-20 max-h-[60%] overflow-y-auto rounded-t-2xl border-t border-line bg-surface shadow-2xl md:hidden" role="dialog" aria-label={mobileSheet === "layers" ? "Map layers" : "Summary"}>
+          <div className="absolute inset-x-0 bottom-0 z-20 max-h-[60%] overflow-y-auto rounded-t-lg border-t border-line bg-surface shadow-[var(--elevation)] md:hidden" role="dialog" aria-label={mobileSheet === "layers" ? "Map layers" : "Summary"}>
             <div className="sticky top-0 flex items-center justify-between border-b border-line bg-surface px-4 py-2">
-              <span className="text-sm font-semibold">{mobileSheet === "layers" ? "Layers" : "Summary"}</span>
+              <span className="label">{mobileSheet === "layers" ? "Layers" : "Summary"}</span>
               <button className="text-sm text-accent" onClick={() => setMobileSheet("closed")}>Close</button>
             </div>
             {mobileSheet === "layers" ? <LayerPanel /> : <InfoPanel />}
@@ -55,6 +56,7 @@ export function App() {
         )}
       </div>
       <TimelineBar />
+      <StatusBar />
     </div>
   );
 }

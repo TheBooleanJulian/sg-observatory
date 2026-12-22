@@ -3,11 +3,12 @@
 // With LIVE_DATAGOV=1 it also does one real ingestion from data.gov.sg.
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { activeFloodAlerts, latestAt } from "@sg-observatory/shared";
 import { createApp } from "../src/app";
 import { pruneOlderThan } from "../src/db";
 import { runSource, runSources } from "../src/ingest";
-import { ALL_SOURCES, LIGHTNING_SOURCE, STATION_SOURCES } from "../src/sources";
-import { sampleFetch } from "./samples";
+import { ALL_SOURCES, FLOOD_SOURCE, STATION_SOURCES } from "../src/sources";
+import { floodSample, sampleFetch } from "./samples";
 
 const url = process.env.TEST_DATABASE_URL;
 const live = process.env.LIVE_DATAGOV === "1";
@@ -92,8 +93,78 @@ describe.skipIf(!url)("Postgres integration", () => {
     await sql`delete from sg_observatory.observations where source_id = 'test.old'`;
   });
 
+  it("stores metadata as a JSON object, not as a string holding JSON", async () => {
+    const rows = await sql`select distinct jsonb_typeof(metadata) as t from sg_observatory.observations`;
+    expect(rows.map((r) => r.t)).toEqual(["object"]);
+  });
+
+  describe("history and phase 3 routes", () => {
+    const get = async (path: string) => {
+      const res = await app.request(`/api/v1/${path}`, {}, env);
+      expect(res.status, path).toBe(200);
+      return (await res.json()) as any;
+    };
+    const minutesAgo = (m: number) => new Date(Math.floor(Date.now() / 60_000) * 60_000 - m * 60_000);
+
+    beforeAll(async () => {
+      const row = (metric: string, key: string, value: number, m: number, extra: Record<string, unknown> = {}) => ({
+        source_id: "test.history", series_key: key, metric, value, unit: "x", observed_at: minutesAgo(m).toISOString(), fetched_at: new Date().toISOString(),
+        status: "observed", quality: "ok", lat: 1.3, lon: 103.8, metadata: sql.json({}), ...extra,
+      });
+      const rows = [
+        row("air_temperature", "S109", 27.5, 30), row("air_temperature", "S109", 28.1, 10), row("air_temperature", "S109", 26, 200),
+        row("air_temperature", "S50", 29, 20),
+        row("psi_24h", "north", 48, 40),
+        row("uv_index", "national", 6, 40, { lat: null, lon: null }),
+        row("wbgt", "S124", 31.5, 12, { metadata: sql.json({ category: "Moderate" }) }),
+      ];
+      await sql`insert into sg_observatory.observations ${sql(rows)}`;
+      await sql`insert into sg_observatory.lightning_strikes (observed_at, lat, lon, type, description, record_at, fetched_at)
+        values (${minutesAgo(25).toISOString()}, 1.31, 103.81, 'C', 'Cloud to Cloud', now(), now()),
+               (${minutesAgo(5).toISOString()}, 1.32, 103.82, 'G', 'Cloud to Ground', now(), now())`;
+      const recent = structuredClone(floodSample()) as any;
+      recent.data.records = [recent.data.records[1]]; // the alert, without its cancellation
+      recent.data.records[0].datetime = minutesAgo(15).toISOString();
+      await runSource(FLOOD_SOURCE, { sql, fetchImpl: sampleFetch({ "/weather/flood-alerts": recent }) });
+    });
+
+    it("returns stored points as minutes after the window start, oldest first", async () => {
+      const h = await get("history?metric=air_temperature&hours=1");
+      const s109 = h.series.find((s: any) => s.id === "S109");
+      expect(s109).toMatchObject({ name: "Ang Mo Kio Avenue 5", lat: 1.3, lon: 103.8 });
+      expect(s109.points).toEqual([[30, 27.5], [50, 28.1]]);
+      expect(latestAt(h, minutesAgo(15)).readings.find((r) => r.stationExternalId === "S109")).toMatchObject({ value: 27.5 });
+    });
+
+    it("limits history to one series on request", async () => {
+      const h = await get("history?metric=air_temperature&hours=1&series=S50");
+      expect(h.series.map((s: any) => s.id)).toEqual(["S50"]);
+      expect((await get("history?metric=air_temperature&hours=1&series=none")).series).toEqual([]);
+    });
+
+    it("serves regional and national values with a readable name", async () => {
+      expect((await get("observations/latest?metric=psi_24h")).readings[0]).toMatchObject({ stationExternalId: "north", stationName: "North", value: 48 });
+      const uv = (await get("observations/latest?metric=uv_index")).readings.find((r: any) => r.value === 6);
+      expect(uv ?? { lat: null }).toMatchObject({ lat: null });
+      expect((await get("history?metric=uv_index&hours=1")).series[0]).toMatchObject({ id: "national", lat: null });
+      expect((await get("observations/latest?metric=wbgt")).readings.find((r: any) => r.stationExternalId === "S124").category).toBe("Moderate");
+    });
+
+    it("returns strike history oldest first", async () => {
+      const h = await get("history/lightning?hours=1");
+      expect(h.truncated).toBe(false);
+      expect(h.strikes).toEqual([[35, 1.31, 103.81, "C"], [55, 1.32, 103.82, "G"]]);
+    });
+
+    it("round-trips a flood alert, active until cancelled", async () => {
+      const { messages } = await get("flood-alerts");
+      expect(messages[0]).toMatchObject({ msgType: "Alert", lat: 1.32025, severity: "Severe" });
+      expect(activeFloodAlerts(messages, new Date())).toHaveLength(1);
+    });
+  });
+
   it.skipIf(!live)("ingests live data from data.gov.sg", async () => {
-    const runs = await runSources([STATION_SOURCES[0]!, LIGHTNING_SOURCE], { sql });
+    const runs = await runSources(ALL_SOURCES, { sql, gapMs: 1_500 });
     for (const r of runs) expect(r, `${r.sourceId}: ${r.error}`).toMatchObject({ ok: true });
     const body = (await (await app.request("/api/v1/observations/latest?metric=air_temperature", {}, env)).json()) as any;
     expect(body.readings.length).toBeGreaterThan(0);

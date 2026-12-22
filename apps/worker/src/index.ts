@@ -19,7 +19,7 @@ async function publish(env: Env, summaries: RunSummary[]): Promise<void> {
       return {
         sourceId: s.sourceId,
         kind: src?.kind ?? "station",
-        metric: src?.kind === "station" ? src.metric : null,
+        metric: src && "metric" in src ? src.metric : null,
         ok: s.ok,
         written: s.written,
       };
@@ -37,14 +37,14 @@ export default {
   fetch: app.fetch,
 
   async scheduled(controller, env) {
-    const sources = sourcesForCron(controller.cron);
+    const sources = sourcesForCron(controller.cron, controller.scheduledTime);
     if (sources.length === 0) return;
     if (!hasDatabase(env)) {
       console.log(JSON.stringify({ event: "ingest-skipped", reason: "no database configured", cron: controller.cron }));
       return;
     }
     const summaries = await withDb(env, null, async (sql) => {
-      const runs = await runSources(sources, { sql, apiKey: env.DATAGOV_API_KEY });
+      const runs = await runSources(sources, { sql, apiKey: env.DATAGOV_API_KEY, gapMs: env.DATAGOV_API_KEY ? 0 : 1_500 });
       if (isRetentionTick(controller.cron, controller.scheduledTime)) {
         const deleted = await pruneOlderThan(sql, RETENTION_HOURS);
         console.log(JSON.stringify({ event: "retention", hours: RETENTION_HOURS, deleted }));
