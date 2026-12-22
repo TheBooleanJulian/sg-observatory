@@ -1,12 +1,12 @@
 -- sg-observatory: real-time environmental observations for Singapore (data.gov.sg and later sources).
--- Written in the thebooleanjulian-db format. It is copied there as <yyyymmddhhmmss>_sg_observatory.sql
--- once PostGIS and retention are decided (see pending.md). Locally, scripts/db-local.mjs applies it.
+-- Written in the thebooleanjulian-db format. Applied to the shared Supabase project on 2026-12-22 as
+-- thebooleanjulian-db/supabase/migrations/20261222100000_sg_observatory.sql. Locally, scripts/db-local.mjs applies it.
+-- Later changes: add 0002_… here and a matching new migration there; never edit an applied one.
 -- App role: sg_observatory_app (password via thebooleanjulian-db/scripts/provision.mjs).
 --
 -- Deliberately without PostGIS for now: points are plain lat/lon. A later migration can add
 -- geometry(Point, 4326) columns generated from them once the extension is approved for the shared project.
--- Not partitioned yet: the app role only gets DML, so it cannot create monthly partitions itself. That
--- choice is tied to the retention decision.
+-- Not partitioned: retention is 72 h (the Worker prunes hourly), so the tables stay around 165k rows.
 
 create schema if not exists sg_observatory;
 

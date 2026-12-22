@@ -20,7 +20,7 @@ npm run dev        # http://localhost:5173
 npm test           # unit tests (layer registry, camera, building-height rule, map style)
 npm run typecheck
 npm run build      # web build in apps/web/dist, then a dry-run bundle of the Worker
-npm run dev:worker # Worker + built web app on http://localhost:8787 (no database: data routes answer 503)
+npm run dev:worker # Worker + built web app on http://localhost:8787 (needs the local-DB variable below)
                    # with both running, `npm run dev` on :5173 proxies /api to :8787
 ```
 
@@ -32,6 +32,12 @@ PG_BIN=/path/to/pgsql/bin npm run db:local          # creates .pgdata, starts it
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54330/sg_observatory npm test
 TEST_DATABASE_URL=... LIVE_DATAGOV=1 npm test       # also one real ingestion from data.gov.sg
 PG_BIN=/path/to/pgsql/bin npm run db:local -- stop
+```
+
+`wrangler dev` never talks to the production database. Point its Hyperdrive binding at the local one:
+
+```bash
+export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://postgres:local@127.0.0.1:54330/sg_observatory
 ```
 
 Append `?debug` to the URL to expose the map instance as `window.__sgMap` for inspection.
