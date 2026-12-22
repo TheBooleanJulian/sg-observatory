@@ -10,6 +10,10 @@ observation time and freshness. One Cloudflare Worker (Hono) ingests every 2–5
 serves `/api/v1`, and pushes "data changed" events to open browsers over Server-Sent Events (a Durable Object).
 WBGT, UV, air quality and flood alerts arrive in phase 3 and are shown as unavailable until then.
 
+## Screenshots
+
+![Map of Singapore with weather stations, layer switches and the national overview](docs/screenshots/map.jpg)
+
 ## Run it
 
 Requires Node 22.19+ (Wrangler's minimum). Clone **outside Google Drive**: npm installs break inside a Drive-synced folder.
