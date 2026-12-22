@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { METRICS, bandOf, type FloodMessage, type LatestReading, type MetricId } from "@sg-observatory/shared";
-import { useUi, type SelectedBuilding, type SelectedFlood, type SelectedRegion, type SelectedStation, type SelectedStrike } from "../stores/ui";
+import { METRICS, bandOf, dewPoints, type FloodMessage, type LatestReading, type MetricId } from "@sg-observatory/shared";
+import { useUi, type SelectedBuilding, type SelectedDengue, type SelectedFire, type SelectedFlight, type SelectedFlood, type SelectedRegion, type SelectedStation, type SelectedStrike } from "../stores/ui";
 import { useData, LIGHTNING_WINDOW_MINUTES } from "../stores/data";
 import { useFloods, useLatest, useLightning, useReplayTime } from "../data/useView";
 import { FRESHNESS, LEVEL_TEXT, ago, formatValue, sgt } from "../data/format";
+import { dataOf, useRegional } from "../stores/regional";
+import { altitudeLabel } from "../features/map/regionalLayers";
 import { HistoryChart } from "./HistoryChart";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -87,6 +89,7 @@ function PlaceDetails({ place }: { place: SelectedStation | SelectedRegion }) {
     const r = "data" in state ? state.data?.readings.find((x) => x.stationExternalId === place.stationExternalId) : undefined;
     return { m, r };
   });
+  const dew = region ? undefined : dewPoints(dataOf(latest.air_temperature), dataOf(latest.relative_humidity)).find((r) => r.stationExternalId === place.stationExternalId && r.freshness !== "unavailable");
   const reported = rows.filter((x) => x.r);
   const missing = rows.filter((x) => !x.r).map((x) => METRICS[x.m].label.toLowerCase().replace("wbgt", "WBGT").replace("psi", "PSI").replace("pm2.5", "PM2.5"));
   // Direction is circular, so a line through it would mislead; it stays a number.
@@ -104,6 +107,14 @@ function PlaceDetails({ place }: { place: SelectedStation | SelectedRegion }) {
             </span>
           </Row>
         ))}
+        {dew && (
+          <Row label="Dew point (calculated)">
+            {dew.value.toFixed(1)} °C
+            <span className="block text-[11px] text-muted">
+              {sgt(dew.observedAt)} · <Freshness f={dew.freshness} />
+            </span>
+          </Row>
+        )}
         {!region && (
           <Row label="Location">
             {place.lngLat[1].toFixed(4)}°N, {place.lngLat[0].toFixed(4)}°E
@@ -200,6 +211,76 @@ function StrikeDetails({ s }: { s: SelectedStrike }) {
         </Row>
       </dl>
       <p className="mt-3 text-[11px] leading-relaxed text-muted">NEA lightning observations via data.gov.sg.</p>
+    </section>
+  );
+}
+
+const Position = ({ at }: { at: [number, number] }) => (
+  <Row label="Location">
+    {at[1].toFixed(4)}°N, {at[0].toFixed(4)}°E
+  </Row>
+);
+const Note = ({ children }: { children: React.ReactNode }) => <p className="mt-3 text-[11px] leading-relaxed text-muted">{children}</p>;
+
+function FlightDetails({ sel }: { sel: SelectedFlight }) {
+  const select = useUi((s) => s.select);
+  const res = dataOf(useRegional((s) => s.data.flights));
+  const replaying = useReplayTime() !== null;
+  const a = replaying ? undefined : res?.aircraft.find((x) => x.hex === sel.hex);
+  if (!a) {
+    return (
+      <section className="p-4">
+        <Heading kicker="Aircraft" title={replaying ? "Not part of the replay" : "No longer received"} onClear={() => select(null)} />
+      </section>
+    );
+  }
+  const none = <span className="text-muted">Not sent</span>;
+  return (
+    <section className="p-4">
+      <Heading kicker="Aircraft" title={a.callsign ?? a.registration ?? a.hex.toUpperCase()} onClear={() => select(null)} />
+      <dl className="mt-3 divide-y divide-line">
+        <Row label="Type">{a.type ?? none}</Row>
+        <Row label="Registration">{a.registration ?? none}</Row>
+        <Row label="Altitude">{altitudeLabel(a.altitudeFt, a.onGround)}</Row>
+        <Row label="Ground speed">{a.speedKt === null ? none : `${Math.round(a.speedKt)} kt`}</Row>
+        <Row label="Heading over ground">{a.track === null ? none : `${Math.round(a.track)}°`}</Row>
+        <Row label="Climb rate">{a.climbFpm === null ? none : `${a.climbFpm} ft/min`}</Row>
+        <Position at={[a.lon, a.lat]} />
+        <Row label="Received">{sgt(res!.fetchedAt)}</Row>
+      </dl>
+      <Note>Broadcast by the aircraft (ADS-B) and collected by volunteers through {res!.source}. Coverage is not complete; not for navigation.</Note>
+    </section>
+  );
+}
+
+function DengueDetails({ s }: { s: SelectedDengue }) {
+  const select = useUi((st) => st.select);
+  return (
+    <section className="p-4">
+      <Heading kicker="Dengue cluster" title={`${s.cases} cases`} onClear={() => select(null)} />
+      <p className="mt-3 text-[13px] leading-relaxed">{s.locality}</p>
+      <dl className="mt-3 divide-y divide-line">
+        <Row label="Updated">{sgt(s.updatedAt)}</Row>
+      </dl>
+      <Note>NEA via data.gov.sg, Singapore Open Data Licence. The outline is NEA's cluster boundary.</Note>
+    </section>
+  );
+}
+
+function FireDetails({ s }: { s: SelectedFire }) {
+  const select = useUi((st) => st.select);
+  return (
+    <section className="p-4">
+      <Heading kicker="Fire hotspot" title={`${s.confidence === "high" ? "High" : "Nominal"} confidence`} onClear={() => select(null)} />
+      <dl className="mt-3 divide-y divide-line">
+        <Row label="Observed">
+          {sgt(s.observedAt)} ({ago(s.observedAt)})
+        </Row>
+        <Row label="Radiative power">{s.frpMw === null ? "Not given" : `${s.frpMw} MW`}</Row>
+        <Row label="Satellite">{s.satellite}</Row>
+        <Position at={s.lngLat} />
+      </dl>
+      <Note>NASA FIRMS, VIIRS 375 m near real-time. A hotspot is a heat source: gas flares and industry show up too. Low-confidence detections are left out.</Note>
     </section>
   );
 }
@@ -304,6 +385,7 @@ function NationalSummary() {
         <dl className="mt-2 divide-y divide-line">
           <Row label="Temperature (station range)">{range(r("air_temperature"), 1, "°C") ?? unavailable}</Row>
           <Row label="Humidity (station range)">{range(r("relative_humidity"), 0, "%") ?? unavailable}</Row>
+          <Row label="Dew point (station range)">{range(dewPoints(dataOf(latest.air_temperature), dataOf(latest.relative_humidity)), 1, "°C") ?? unavailable}</Row>
           <Row label="Rainfall, last 5 min">
             {rain && rain.length > 0 ? `${raining} of ${rain.length} stations wet` : unavailable}
           </Row>
@@ -368,5 +450,8 @@ export function InfoPanel() {
   if (selection?.kind === "region") return <PlaceDetails key={selection.stationExternalId} place={selection} />;
   if (selection?.kind === "flood") return <FloodDetails sel={selection} />;
   if (selection?.kind === "strike") return <StrikeDetails s={selection} />;
+  if (selection?.kind === "flight") return <FlightDetails sel={selection} />;
+  if (selection?.kind === "dengue") return <DengueDetails s={selection} />;
+  if (selection?.kind === "fire") return <FireDetails s={selection} />;
   return <NationalSummary />;
 }

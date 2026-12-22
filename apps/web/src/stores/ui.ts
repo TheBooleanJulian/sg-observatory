@@ -40,7 +40,31 @@ export interface SelectedStrike {
   lngLat: [number, number];
 }
 
-export type Selection = SelectedBuilding | SelectedStation | SelectedRegion | SelectedFlood | SelectedStrike | null;
+/** An aircraft. The panel follows it through each refresh. */
+export interface SelectedFlight {
+  kind: "flight";
+  hex: string;
+  lngLat: [number, number];
+}
+
+export interface SelectedDengue {
+  kind: "dengue";
+  locality: string;
+  cases: number;
+  updatedAt: string;
+  lngLat: [number, number];
+}
+
+export interface SelectedFire {
+  kind: "fire";
+  observedAt: string;
+  confidence: string;
+  frpMw: number | null;
+  satellite: string;
+  lngLat: [number, number];
+}
+
+export type Selection = SelectedBuilding | SelectedStation | SelectedRegion | SelectedFlood | SelectedStrike | SelectedFlight | SelectedDengue | SelectedFire | null;
 
 export type TileHealth = "loading" | "ok" | "degraded";
 

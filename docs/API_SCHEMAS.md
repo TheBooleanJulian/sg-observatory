@@ -95,6 +95,11 @@ data: { records: { date: string; updatedTimestamp: string; timestamp: string;
   periods: { timePeriod: { start: string; end: string; text: string }; regions: Record<"north"|"south"|"east"|"west"|"central", { code: string; text: string }> }[] }[] }
 ```
 
+## Regional routes (ours)
+
+`/api/v1/flights`, `/forecast-grid`, `/dengue` and `/fires` answer the types in `packages/shared/src/region.ts`. In the
+grid, `u` and `v` are where the wind blows **to**, in m/s; rows run south to north.
+
 ## Normalised observation (target for every connector)
 
 ```ts

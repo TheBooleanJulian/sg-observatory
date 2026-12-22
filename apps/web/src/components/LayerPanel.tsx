@@ -1,6 +1,7 @@
 import { LAYER_CATEGORIES, METRICS, bandOf, layersInCategory, type MapLayerDefinition } from "@sg-observatory/shared";
 import { useUi } from "../stores/ui";
-import { useFloods, useLatest, useLightning } from "../data/useView";
+import { useFloods, useLatest, useLightning, useReplayTime } from "../data/useView";
+import { dataOf, radarAt, useRegional } from "../stores/regional";
 import { LEVEL_TEXT, formatValue, sgt } from "../data/format";
 
 /** Which /api/v1 metric feeds a data layer, for the status line under its name. */
@@ -8,6 +9,7 @@ const LAYER_METRIC = {
   temperature: "air_temperature",
   rainfall: "rainfall_5min",
   humidity: "relative_humidity",
+  "dew-point": "relative_humidity",
   wind: "wind_speed",
   wbgt: "wbgt",
   uv: "uv_index",
@@ -33,6 +35,30 @@ function DataStatus({ layerId }: { layerId: string }) {
       {live > 0 ? `${METRICS[d.metric].scope === "national" ? "National" : `${live} ${METRICS[d.metric].scope}s`} · ${sgt(d.observedAt)}` : "No recent readings"}
     </span>
   );
+}
+
+const REGIONAL_KEY = { radar: "radar", pressure: "grid", flights: "flights", "fire-hotspots": "fires", dengue: "dengue" } as const;
+
+/** Regional sources load only while their layer is on, so there is nothing to say before that. */
+function RegionalStatus({ layerId }: { layerId: string }) {
+  const data = useRegional((s) => s.data);
+  const replayAt = useReplayTime();
+  const on = useUi((s) => s.visibility[layerId] ?? false);
+  const state = data[REGIONAL_KEY[layerId as keyof typeof REGIONAL_KEY]];
+  if (!on) return null;
+  const line = (text: string) => <span className="tabular block text-[11px] text-muted">{text}</span>;
+  if (dataOf<unknown>(state) === undefined) {
+    return state.status === "idle" ? line("Loading…") : <span className="block text-[11px] text-bad">Could not load</span>;
+  }
+  if (layerId === "radar") {
+    const f = radarAt(dataOf(data.radar), replayAt ?? new Date());
+    return line(f ? sgt(new Date(f.time).toISOString()) : "No scan for this time");
+  }
+  if (layerId === "pressure") return line("Forecast model");
+  if (layerId === "fire-hotspots") return line(`${dataOf(data.fires)!.hotspots.length} in 24 h`);
+  if (replayAt) return line("Live only");
+  if (layerId === "flights") return line(`${dataOf(data.flights)!.aircraft.length} aircraft · ${sgt(dataOf(data.flights)!.fetchedAt)}`);
+  return line(`${dataOf(data.dengue)!.clusters.length} clusters`);
 }
 
 /** A single national value: shown here and in the overview, never on the map. */
@@ -71,6 +97,7 @@ function LayerRow({ layer }: { layer: MapLayerDefinition }) {
           <span className="block truncate">{layer.label}</span>
           {pending && <span className="block text-[11px]">{layer.note ?? `Not connected yet · phase ${layer.phase}`}</span>}
           {!pending && layer.source === "api" && <DataStatus layerId={layer.id} />}
+          {!pending && layer.source === "regional" && <RegionalStatus layerId={layer.id} />}
         </span>
         <input
           type="checkbox"

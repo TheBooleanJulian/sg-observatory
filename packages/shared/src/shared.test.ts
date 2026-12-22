@@ -9,7 +9,7 @@ import {
   CAMERA_PRESETS,
   LAYER_CATEGORIES,
   LAYER_REGISTRY,
-  SG_MAX_BOUNDS,
+  REGION_BOUNDS,
   zoomForWidth,
   defaultVisibility,
   parseMetres,
@@ -48,24 +48,25 @@ describe("layer registry", () => {
   it("toggles available layers and refuses pending ones", () => {
     const vis = defaultVisibility();
     expect(toggleLayer(vis, "buildings").buildings).toBe(false);
-    expect(toggleLayer(vis, "radar")).toBe(vis);
+    expect(toggleLayer(vis, "coastal")).toBe(vis);
     expect(toggleLayer(vis, "humidity").humidity).toBe(true);
     expect(toggleLayer(vis, "no-such-layer")).toBe(vis);
   });
 
   it("sets a whole category without touching pending layers", () => {
-    const off = setCategory(defaultVisibility(), "basemap", false);
+    const vis = defaultVisibility();
+    const off = setCategory(vis, "basemap", false);
     expect(off.buildings).toBe(false);
     expect(off.labels).toBe(false);
     const weatherOn = setCategory(defaultVisibility(), "weather", true);
-    expect(weatherOn.radar).toBe(false);
+    expect(setCategory(vis, "water-flooding", true).coastal).toBe(false);
     expect(weatherOn.humidity).toBe(true);
   });
 });
 
 describe("camera presets", () => {
   it("all sit inside the camera bounds", () => {
-    const [[w, s], [e, n]] = SG_MAX_BOUNDS;
+    const [[w, s], [e, n]] = REGION_BOUNDS;
     for (const p of CAMERA_PRESETS) {
       expect(p.center[0]).toBeGreaterThan(w);
       expect(p.center[0]).toBeLessThan(e);
