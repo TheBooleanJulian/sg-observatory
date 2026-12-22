@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "sg-observatory",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // nodejs_compat: needed by the postgres driver behind thebooleanjulian-bot-core/db.
+  "compatibility_flags": ["nodejs_compat"],
+  // The built web app (apps/web/dist) is served as static assets; only /api/* reaches the Worker.
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "triggers": {
+    // */5: station readings (data.gov.sg publishes 1-min and 5-min values).
+    // */2: lightning; the live endpoint only returns the newest ~2.5-min record, so 5 min would miss some.
+    "crons": ["*/5 * * * *", "*/2 * * * *"]
+  },
+  "observability": { "enabled": true }
+  // Not created yet (needs approval, see pending.md). Once thebooleanjulian-db/scripts/provision.mjs has made
+  // the sg_observatory_app login and its Hyperdrive config "sg-observatory-db", add:
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id from provision.mjs>" }]
+  // Optional secret: DATAGOV_API_KEY (wrangler secret put DATAGOV_API_KEY), raises the rate limit.
+}

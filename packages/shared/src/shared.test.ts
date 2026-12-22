@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  freshnessOf,
   CAMERA_PRESETS,
   LAYER_CATEGORIES,
   LAYER_REGISTRY,
@@ -104,5 +105,20 @@ describe("building heights", () => {
 
   it("keeps min_height for building parts", () => {
     expect(resolveBuildingHeight({ height: "200", min_height: "190" })).toMatchObject({ heightM: 200, minHeightM: 190 });
+  });
+});
+
+describe("freshnessOf", () => {
+  const now = new Date("2026-12-21T01:00:00Z");
+  const ago = (s: number) => new Date(now.getTime() - s * 1000).toISOString();
+  it("judges against the poll interval when the source is faster", () => {
+    expect(freshnessOf(ago(500), 60, now)).toBe("fresh"); // 2 × 300 s
+    expect(freshnessOf(ago(700), 60, now)).toBe("delayed");
+    expect(freshnessOf(ago(1300), 60, now)).toBe("stale");
+  });
+  it("is unavailable after 24 h, or with no valid time", () => {
+    expect(freshnessOf(ago(25 * 3600), 60, now)).toBe("unavailable");
+    expect(freshnessOf(null, 60, now)).toBe("unavailable");
+    expect(freshnessOf("not a date", 60, now)).toBe("unavailable");
   });
 });
