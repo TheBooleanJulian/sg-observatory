@@ -61,13 +61,13 @@ export const LAYER_REGISTRY: MapLayerDefinition[] = [
   { id: "boundaries", label: "National boundaries", category: "basemap", enabledByDefault: true, source: "omt", styleLayers: ["boundary-national"], status: "available", attribution: OSM },
   { id: "labels", label: "Place and road names", category: "basemap", enabledByDefault: true, source: "omt", styleLayers: ["label-road", "label-water", "label-place-minor", "label-place-major"], status: "available", attribution: OSM },
 
-  // Environmental layers: connectors arrive in later phases.
-  { id: "temperature", label: "Air temperature", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 2, attribution: DATAGOV },
-  { id: "rainfall", label: "Rainfall stations", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 2, attribution: DATAGOV },
-  { id: "humidity", label: "Relative humidity", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 2, attribution: DATAGOV },
-  { id: "wind", label: "Wind speed and direction", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 2, attribution: DATAGOV },
-  { id: "lightning", label: "Lightning", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 2, attribution: DATAGOV },
-  { id: "radar", label: "Rain radar", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 2, attribution: "Source and licence to be confirmed (docs/DATA_SOURCES.md)" },
+  // Environmental layers. Phase 2 ones are drawn from /api/v1; the rest arrive in later phases.
+  { id: "temperature", label: "Air temperature", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-temperature-circle", "obs-temperature-label"], status: "available", phase: 2, attribution: DATAGOV },
+  { id: "rainfall", label: "Rainfall (5-min)", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-rainfall-circle", "obs-rainfall-label"], status: "available", phase: 2, attribution: DATAGOV },
+  { id: "humidity", label: "Relative humidity", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-humidity-label"], status: "available", phase: 2, attribution: DATAGOV },
+  { id: "wind", label: "Wind speed and direction", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-wind-arrow", "obs-wind-label"], status: "available", phase: 2, attribution: DATAGOV },
+  { id: "lightning", label: "Lightning (last 30 min)", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-lightning-halo", "obs-lightning-point"], status: "available", phase: 2, attribution: DATAGOV },
+  { id: "radar", label: "Rain radar", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 4, attribution: "Source and licence to be confirmed (docs/DATA_SOURCES.md)" },
   { id: "flood-alerts", label: "PUB flood alerts", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: DATAGOV },
   { id: "flood-prone", label: "Flood-prone areas", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, attribution: "PUB via data.gov.sg" },
   { id: "coastal", label: "Coastal water level", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "Provider to be confirmed" },
