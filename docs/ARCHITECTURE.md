@@ -9,11 +9,11 @@ Status: Phase 0 complete, Phase 1 (geographical foundation) built. 2026-12-21.
 | 2.5D Singapore map | **Feasible, built** | OpenFreeMap tiles carry building footprints and heights. MapLibre extrudes them smoothly |
 | Live weather (temperature, rain, humidity, wind, lightning, WBGT, UV, PSI, PM2.5, forecasts) | **Feasible** | All 13 endpoints answered on 2026-12-21. Shapes in [API_SCHEMAS.md](API_SCHEMAS.md) |
 | History and replay | **Feasible, with care** | Store our own polls. The source also serves daily history (`?date=`), so backfill is possible within the rate limit |
-| Rain radar | **Blocked on a decision** | Not on data.gov.sg. The weather.gov.sg images are outside the open licence and have no published bounds |
+| Rain radar | **Built, non-commercial** | RainViewer composite, about 1 km, every 10 min. NEA's own images stay outside the open licence |
 | PUB flood alerts | **Feasible, built** | CAP 1.2 messages, verified against a real alert and cancellation from 2026-12-01 |
 | Building heights up close | **Partial** | Only 2% of OSM buildings have a height. The plan in [MAP_DATA.md](MAP_DATA.md) lifts this with HDB data |
 | Coastal tide / water level | **No open real-time source found** | Kept as a pending layer |
-| Fire hotspots | **Feasible** | NASA FIRMS, free key |
+| Fire hotspots | **Built** | NASA FIRMS public 24 h files, no key needed |
 
 ## Hosting: decided 2026-12-21
 
@@ -29,13 +29,13 @@ flowchart LR
   subgraph Sources
     DG[data.gov.sg v2 real-time]
     FI[NASA FIRMS]
-    RD[(Radar source: TBD)]
+    RD[RainViewer, Open-Meteo,<br/>adsb.fi / adsb.lol]
   end
 
   subgraph CF[Cloudflare]
     CRON[Cron Triggers<br/>1–60 min per source] --> ING[Ingestion modules<br/>fetch → Zod → normalise → dedupe]
     ING --> HD[Hyperdrive]
-    ING --> R2[(R2: radar frames,<br/>Singapore PMTiles)]
+    ING --> R2[(R2: Singapore PMTiles,<br/>planned)]
     ING --> DO[Durable Object<br/>SSE fan-out]
     API[Worker: Hono<br/>/api/v1/*  + static web assets] --> HD
     API --> DO
@@ -65,7 +65,7 @@ flowchart LR
 - **Postgres + PostGIS** sits in the `sg_observatory` schema of the shared Supabase project, through Hyperdrive, with
   plain SQL migrations in `db/migrations/` (the thebooleanjulian-db format, copied there to apply). No ORM:
   the spec's Drizzle was dropped to keep dependencies down; the queries live in one file (`apps/worker/src/db.ts`). Enabling the PostGIS extension affects the shared database, so it needs approval.
-- **R2** holds radar frames (if a source is approved) and, later, the Singapore PMTiles extract.
+- **R2** will hold the Singapore PMTiles extract (Phase 1b). Radar tiles come straight from RainViewer.
 
 ### Not chosen: the spec as written
 
@@ -131,7 +131,7 @@ The interface follows the Julian Unified UI. `apps/web/src/styles/tokens.css` an
   contrast of map text.
 - A theme change recolours the running map in place (`applyMapTheme`), so readings and layer choices survive.
 - Data colours are encodings, not interface colours: heat is one orange ramp, rain one blue ramp, each with its own
-  dark and light steps. Magenta marks live things: the Live badge and lightning.
+  dark and light steps. Lightning is yellow and fire orange, both outlined dark. Magenta marks the Live badge and dengue.
 - Map labels use Noto Sans, because the tile provider serves only that font.
 
 ## API (Phase 2+)
@@ -139,6 +139,20 @@ The interface follows the Julian Unified UI. `apps/web/src/styles/tokens.css` an
 The versioned routes from the spec, `/api/v1/...`. Every response carries `observedAt`, `fetchedAt` and `freshness`.
 Errors use one shape: `{ error: { code, message } }`. Bounding box, time range, metric and pagination are query
 parameters, validated with Zod.
+
+### Regional sources
+
+`/flights`, `/forecast-grid`, `/dengue` and `/fires` (`apps/worker/src/live.ts`) are fetched when someone asks, cached at the
+edge and never stored. A browser asks only while the layer is on, the page is visible and, for flights, not replaying.
+When a source fails, the last copy is served for a while with its own `fetchedAt`; after that the route answers 503.
+
+- **Wind arrows** (`WindOverlay.tsx`) are a canvas over the map. Within 10 km of a station they follow the measurements,
+  beyond 40 km the ECMWF forecast, and in between a blend (`windAt`). The legend says so. With "reduce motion" on, they
+  stand still.
+- **Isobars** come from the same grid: refined, lightly smoothed, then marching squares (`isobars`). Every 0.5 hPa.
+- **Dew point** is calculated from a station's own temperature and humidity (`dewPoints`), never between stations.
+- **In replay** the grid covers all 72 h, radar the last 2 h, and hotspots the satellite passes up to that moment. Flights
+  and dengue clusters have no history and are hidden.
 
 ### Replay
 
@@ -159,13 +173,14 @@ hands components either it or the live data, so nothing on screen can mix the tw
 | 1b | Self-built Singapore PMTiles with the height rule and HDB enrichment | Planned |
 | 2 | API Worker, DB schema, Family A + lightning connectors, station layers, source status | ✅ Live 2026-12-22: Worker, schema, family A + lightning, SSE hub, map layers, 72 h retention |
 | 3 | WBGT, UV, PSI, PM2.5, flood alerts, flood-prone reference | ✅ Built, except flood-prone areas (no open geometry exists) |
-| 4 | Charts and timeline replay over the stored 72 h, radar archive (if a source is approved) | ✅ Built, except radar (no source approved) |
-| 5 | Wind particles (Three.js, optional), heat interpolation (labelled estimated), FIRMS, coastal, dengue | |
+| 4 | Charts and timeline replay over the stored 72 h, radar archive (if a source is approved) | ✅ Built |
+| 5 | Moving wind, radar, isobars, dew point, flights, FIRMS, dengue, coastal | ✅ Built 2026-12-23, except coastal (no open source). Heat interpolation dropped: 18 stations are too few |
 | 6 | Monitoring, uptime checks, end-to-end tests, performance pass | |
 
 ## Technical risks
 
-1. **Radar licensing.** There's no open radar source for Singapore. Without one, the radar layer stays off.
+1. **Free services without guarantees.** RainViewer, adsb.fi and Open-Meteo are non-commercial and may change or block us.
+   Each layer fails on its own and says so.
 2. **Shared database size.** Resolved by 72-hour retention (about 165k rows at steady state).
 3. **OpenFreeMap has no SLA.** Mitigation: the PMTiles extract on R2 (Phase 1b).
 4. **Flood alert schema** is verified on one alert only. "Update" messages are handled as CAP defines them, but none

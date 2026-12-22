@@ -28,6 +28,7 @@ import {
   type Env,
   type RunStatusRow,
 } from "./db";
+import { cachedJson, loadDengue, loadFires, loadFlights, loadGrid, type CachePolicy } from "./live";
 import { ALL_SOURCES } from "./sources";
 
 /** Name of the single LiveHub Durable Object instance (hub.ts). */
@@ -181,6 +182,23 @@ export function createApp() {
     const head = JSON.stringify({ from: from.toISOString(), to: to.toISOString(), truncated: count >= STRIKE_HISTORY_LIMIT });
     return c.body(`${head.slice(0, -1)},"strikes":${body}}`, 200, HISTORY_HEADERS);
   });
+
+  // Fetched on demand, cached at the edge and never stored (live.ts).
+  const live = (path: string, policy: CachePolicy, browserSeconds: number, load: (env: Env) => Promise<unknown>) =>
+    app.get(`/api/v1/${path}`, async (c) => {
+      const cache = typeof caches === "undefined" ? undefined : (caches as unknown as { default: Cache }).default;
+      try {
+        const body = await cachedJson(cache, path, policy, () => load(c.env));
+        return c.body(body, 200, { "content-type": "application/json; charset=utf-8", "cache-control": `public, max-age=${browserSeconds}` });
+      } catch {
+        c.header("cache-control", "no-store");
+        return c.json(errorBody("source_unavailable", "The source is not answering"), 503);
+      }
+    });
+  live("flights", { freshSeconds: 9, staleSeconds: 60 }, 5, () => loadFlights(fetch));
+  live("forecast-grid", { freshSeconds: 3 * 3600, staleSeconds: 24 * 3600 }, 900, () => loadGrid(fetch));
+  live("dengue", { freshSeconds: 3 * 3600, staleSeconds: 3 * 86400 }, 900, (env) => loadDengue(fetch, env.DATAGOV_API_KEY));
+  live("fires", { freshSeconds: 1800, staleSeconds: 12 * 3600 }, 600, () => loadFires(fetch));
 
   // Live updates. The Durable Object holds the stream; the response is re-wrapped so headers stay mutable.
   app.get("/api/v1/stream", async (c) => {

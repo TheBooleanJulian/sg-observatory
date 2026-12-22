@@ -13,6 +13,7 @@ export type LayerCategoryId =
   | "water-flooding"
   | "heat-solar"
   | "air-quality"
+  | "air-traffic"
   | "environmental-health";
 
 export interface LayerCategory {
@@ -27,6 +28,7 @@ export const LAYER_CATEGORIES: LayerCategory[] = [
   { id: "heat-solar", label: "Heat and solar" },
   { id: "air-quality", label: "Air quality" },
   { id: "environmental-health", label: "Environmental health" },
+  { id: "air-traffic", label: "Air traffic" },
 ];
 
 /** "panel" layers are single national values: real data, shown in the panels, never drawn on the map. */
@@ -53,6 +55,7 @@ export interface MapLayerDefinition {
 }
 
 const OSM = "OpenStreetMap contributors via OpenMapTiles / OpenFreeMap";
+const OPEN_METEO = "ECMWF forecast via Open-Meteo.com, CC BY 4.0";
 const DATAGOV = "data.gov.sg (NEA / PUB), Singapore Open Data Licence";
 
 export const LAYER_REGISTRY: MapLayerDefinition[] = [
@@ -68,18 +71,21 @@ export const LAYER_REGISTRY: MapLayerDefinition[] = [
   { id: "temperature", label: "Air temperature", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-temperature-circle", "obs-temperature-label"], status: "available", phase: 2, attribution: DATAGOV },
   { id: "rainfall", label: "Rainfall (5-min)", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-rainfall-circle", "obs-rainfall-label"], status: "available", phase: 2, attribution: DATAGOV },
   { id: "humidity", label: "Relative humidity", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-humidity-label"], status: "available", phase: 2, attribution: DATAGOV },
-  { id: "wind", label: "Wind speed and direction", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-wind-arrow", "obs-wind-label"], status: "available", phase: 2, attribution: DATAGOV },
-  { id: "lightning", label: "Lightning (last 30 min)", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-lightning-halo", "obs-lightning-point"], status: "available", phase: 2, attribution: DATAGOV },
-  { id: "radar", label: "Rain radar", category: "weather", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 4, note: "No openly licensed source", attribution: "Source and licence to be confirmed (docs/DATA_SOURCES.md)" },
+  { id: "dew-point", label: "Dew point", category: "weather", enabledByDefault: false, source: "api", styleLayers: ["obs-dew-point-label"], status: "available", phase: 5, attribution: `Calculated from ${DATAGOV}` },
+  { id: "wind", label: "Wind", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-wind-arrow", "obs-wind-label"], status: "available", phase: 2, attribution: `${DATAGOV}; ${OPEN_METEO}` },
+  { id: "pressure", label: "Air pressure isolines", category: "weather", enabledByDefault: false, source: "regional", styleLayers: ["pressure-line", "pressure-label"], status: "available", phase: 5, attribution: OPEN_METEO },
+  { id: "lightning", label: "Lightning (last 30 min)", category: "weather", enabledByDefault: true, source: "api", styleLayers: ["obs-lightning-point"], status: "available", phase: 2, attribution: DATAGOV },
+  { id: "radar", label: "Weather radar", category: "weather", enabledByDefault: false, source: "regional", styleLayers: ["radar"], status: "available", phase: 5, attribution: "RainViewer" },
   { id: "flood-alerts", label: "PUB flood alerts", category: "water-flooding", enabledByDefault: true, source: "api", styleLayers: ["obs-flood-halo", "obs-flood-point", "obs-flood-label"], status: "available", phase: 3, attribution: DATAGOV },
   { id: "flood-prone", label: "Flood-prone areas", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 3, note: "PUB publishes yearly totals only, no locations", attribution: "PUB via data.gov.sg" },
-  { id: "coastal", label: "Coastal water level", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "Provider to be confirmed" },
+  { id: "coastal", label: "Coastal water level", category: "water-flooding", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, note: "No open real-time source found", attribution: "Provider to be confirmed" },
   { id: "wbgt", label: "Heat stress (WBGT)", category: "heat-solar", enabledByDefault: false, source: "api", styleLayers: ["obs-wbgt-circle", "obs-wbgt-label"], status: "available", phase: 3, attribution: DATAGOV },
   { id: "uv", label: "UV index", category: "heat-solar", enabledByDefault: false, source: "api", styleLayers: [], status: "panel", phase: 3, attribution: DATAGOV },
   { id: "psi", label: "PSI (24-hour)", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: ["obs-psi-label"], status: "available", phase: 3, attribution: DATAGOV },
   { id: "pm25", label: "PM2.5 (1-hour)", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: ["obs-pm25-label"], status: "available", phase: 3, attribution: DATAGOV },
-  { id: "fire-hotspots", label: "Regional fire hotspots", category: "air-quality", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "NASA FIRMS" },
-  { id: "dengue", label: "Dengue clusters", category: "environmental-health", enabledByDefault: false, source: "api", styleLayers: [], status: "pending", phase: 5, attribution: "NEA via data.gov.sg" },
+  { id: "fire-hotspots", label: "Regional fire hotspots", category: "air-quality", enabledByDefault: false, source: "regional", styleLayers: ["fire-point"], status: "available", phase: 5, attribution: "NASA FIRMS (VIIRS)" },
+  { id: "dengue", label: "Dengue clusters", category: "environmental-health", enabledByDefault: false, source: "regional", styleLayers: ["dengue-fill", "dengue-outline", "dengue-label"], status: "available", phase: 5, attribution: "NEA via data.gov.sg, Singapore Open Data Licence" },
+  { id: "flights", label: "Flights", category: "air-traffic", enabledByDefault: false, source: "regional", styleLayers: ["flight-plane", "flight-label"], status: "available", phase: 5, attribution: "adsb.fi / adsb.lol" },
 ];
 
 export function layersInCategory(category: LayerCategoryId, registry = LAYER_REGISTRY) {

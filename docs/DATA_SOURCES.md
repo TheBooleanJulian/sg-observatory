@@ -60,18 +60,31 @@ Worker pauses 1.5 s between calls and retries a 429 twice.
    cancellation we never see stops counting as active after 4 h.
 2. **Weather radar is not on data.gov.sg.** The PNG frames on weather.gov.sg answer
    (`/files/rainarea/50km/v2/dpsri_70km_<YYYYMMDDHHmm>0000dBR.dpsri.png`, HTTP 200), but they are **not** under
-   the Singapore Open Data Licence. Their geographic bounds are not published either. This needs a decision
-   (see [pending.md](../pending.md)).
+   the Singapore Open Data Licence. Their geographic bounds are not published either. Solved 2026-12-23 with RainViewer
+   (below).
 3. **Rate limits shape the backfill.** About 14 endpoints at their poll cadence come to roughly 600 calls an hour,
    well inside the limit. A one-year rainfall backfill is about 365 days × 12 pages, roughly 4,400 calls, a couple
    of hours without a key. Get a free key before any backfill.
+
+## Regional sources
+
+Added and called on 2026-12-23. Fetched on demand and never stored.
+
+| Source | Use | Access and limits | Terms | Cached |
+|---|---|---|---|---|
+| [RainViewer](https://www.rainviewer.com/api.html) `weather-maps.json` + tiles | Weather radar, last 2 h, every 10 min | No key, CORS open, called by the browser. Tiles stop at zoom 7 (beyond it they are a "not supported" picture) | **Personal, educational and small community use.** Credit with link required | by the browser |
+| [Open-Meteo](https://open-meteo.com/en/terms) `v1/forecast`, model `ecmwf_ifs025` | Pressure and 10 m wind on a 1° grid (156 points), 72 h back | No key. 10,000 calls a day, and each point counts as one: about 1,250 a day per edge location in use | **Non-commercial**, CC BY 4.0 credit | 3 h |
+| [adsb.fi](https://github.com/adsbfi/opendata) `v3/lat/lon/dist` | Aircraft within 250 NM | No key, 1 request a second | **Personal, non-commercial**, credit with link required | 9 s |
+| [adsb.lol](https://api.adsb.lol/docs) `v2/point` | Used only when adsb.fi fails | No key: 500 requests a day per IP | ODbL 1.0 | 9 s |
+| [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/active_fire/) South-East Asia 24 h CSV, three VIIRS satellites | Fire hotspots | Public files, **no MAP_KEY needed** | Open data, credit requested | 30 min |
+| data.gov.sg: Dengue clusters (NEA) `d_dbfabf16158d1b0e1c420627c0819168` | Cluster outlines and case counts | `poll-download`, then a signed GeoJSON link | SODL | 3 h |
+
+airplanes.live now needs a key and OpenSky limits anonymous use to a small daily budget, so neither is used.
 
 ## Other sources
 
 | Source | Use | Access | Licence | Status |
 |---|---|---|---|---|
-| NASA FIRMS area API `firms.modaps.eosdis.nasa.gov/api/area/csv/{MAP_KEY}/{source}/{bbox}/{days}` | Regional fire hotspots (VIIRS/MODIS) | Free MAP_KEY, server-side only. 5,000 calls per 10 min | NASA open data, attribution requested | Phase 5. Not yet called |
-| data.gov.sg: Dengue clusters (NEA) | Environmental health | Dataset download (GeoJSON) | SODL | Phase 5. Not yet called |
 | data.gov.sg: Flood-prone areas (PUB) | Reference layer | Datastore search | SODL | **Not usable as a layer** (checked 2026-12-23): yearly hectare totals only. The list of places is a PDF on pub.gov.sg, outside the open licence, with no geometry |
 | data.gov.sg: HDB Property Information | Building height enrichment (`max_floor_lvl` per block, `blk_no` + `street`, no geometry) | Datastore search, checked | SODL | Map-data plan, step 3 |
 | URA Master Plan 2019 planning areas and land use | Authoritative boundaries and land use | data.gov.sg GeoJSON | SODL | Map-data plan |

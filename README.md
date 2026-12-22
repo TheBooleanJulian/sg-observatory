@@ -5,20 +5,27 @@ environmental conditions, natural hazards and recent history directly on the map
 
 Live at [sg-observatory.thebooleanjulian.dev](https://sg-observatory.thebooleanjulian.dev).
 
-**Status:** Phases 0 to 4 of 6 built.
+**Status:** Phases 0 to 5 of 6 built, except coastal water levels (no open source).
 
 - **Map:** 2.5D Singapore with extruded buildings, camera controls, a layer registry and responsive panels, in the
   Julian Unified UI (dark and light).
 - **Live data** from data.gov.sg: air temperature, rainfall, humidity, wind, lightning, heat stress (WBGT), UV index,
   PSI, PM2.5 and PUB flood alerts, each with its observation time and freshness.
+- **Region:** zoom out to Peninsular Malaysia, Sumatra and west Borneo for weather radar, air pressure isolines, moving
+  wind arrows, live flights and satellite fire hotspots. Dengue clusters and calculated dew points are there too.
 - **Replay:** play or scrub the last 1, 6, 24 or 72 hours of stored readings, and chart any station or region.
 - **Backend:** one Cloudflare Worker (Hono) polls the sources into Postgres, keeps 72 hours, serves `/api/v1`, and
   tells open browsers what changed over Server-Sent Events (a Durable Object).
 
-Still missing: rain radar and flood-prone areas, because no open source publishes them in a usable form
+Still missing: flood-prone areas and coastal water levels, because no open source publishes them in a usable form
 (see [`pending.md`](pending.md)).
 
+The radar, flight and forecast sources are free for **non-commercial** use only. Adding ads, subscriptions or client work
+to this site would need paid plans or other sources ([details](docs/DATA_SOURCES.md#regional-sources)).
+
 ## Screenshots
+
+![Weather radar, isobars, wind arrows, aircraft and fire hotspots around Singapore](docs/screenshots/region.jpg)
 
 ![Replay of heat stress readings across Singapore, with one station's history charted](docs/screenshots/map.jpg)
 
