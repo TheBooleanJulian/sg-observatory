@@ -123,7 +123,7 @@ history playback (phase 4) covers the last 72 h.
 ## Look and feel
 
 The interface follows the Julian Unified UI. `apps/web/src/styles/tokens.css` and `tokens.ts` are copies of
-`dist/` in tbj-brand; re-copy them to update, never edit them.
+`dist/` in thebooleanjulian-brand; re-copy them to update, never edit them.
 
 - `index.css` gives the tokens Tailwind names (`bg-surface`, `text-accent`). Components use only those.
 - WebGL can't read CSS variables, so `palette.ts` builds the map colours from the same tokens. Shades the tokens

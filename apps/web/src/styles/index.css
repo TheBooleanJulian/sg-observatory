@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "./tokens.css"; /* Vendored from tbj-brand (dist/tokens.css). Don't edit; re-copy to update. */
+@import "./tokens.css"; /* Vendored from thebooleanjulian-brand (dist/tokens.css). Don't edit; re-copy to update. */
 
 /* Tailwind names for the Julian Unified UI tokens. Fonts and radii reuse Tailwind's own variable names, which
    tokens.css sets. */
